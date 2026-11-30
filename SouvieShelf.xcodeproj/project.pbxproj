@@ -18,10 +18,12 @@
 		000000000000000000000209 /* LibraryScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000109 /* LibraryScreen.swift */; };
 		000000000000000000000210 /* MapScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000110 /* MapScreen.swift */; };
 		000000000000000000000211 /* AppTypes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000111 /* AppTypes.swift */; };
+		000000000000000000000251 /* CivilDay.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000151 /* CivilDay.swift */; };
 		000000000000000000000212 /* AppDesign.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000112 /* AppDesign.swift */; };
 		000000000000000000000213 /* AppStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000113 /* AppStoreTests.swift */; };
 		000000000000000000000214 /* XCTest.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 000000000000000000000122 /* XCTest.framework */; };
 		000000000000000000000216 /* PersistenceController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000115 /* PersistenceController.swift */; };
+		000000000000000000000250 /* LegacyImportRepository.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000150 /* LegacyImportRepository.swift */; };
 		000000000000000000000217 /* PersistenceRepositories.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000116 /* PersistenceRepositories.swift */; };
 		000000000000000000000218 /* SouvieShelfModel.xcdatamodeld in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000117 /* SouvieShelfModel.xcdatamodeld */; };
 		000000000000000000000219 /* PersistenceRepositoryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000118 /* PersistenceRepositoryTests.swift */; };
@@ -35,8 +37,11 @@
 		000000000000000000000227 /* SettingsScreenTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000130 /* SettingsScreenTests.swift */; };
 		000000000000000000000228 /* LibraryMockupSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000131 /* LibraryMockupSupport.swift */; };
 		000000000000000000000229 /* LibraryScreenTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000132 /* LibraryScreenTests.swift */; };
+		000000000000000000000247 /* OnePhotoCaptureTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000147 /* OnePhotoCaptureTests.swift */; };
+		000000000000000000000252 /* LegacyImportTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000152 /* LegacyImportTests.swift */; };
 		000000000000000000000230 /* LibraryMockupHomeScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000133 /* LibraryMockupHomeScreen.swift */; };
 		000000000000000000000231 /* LibraryHomeDesignBundle.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000134 /* LibraryHomeDesignBundle.swift */; };
+		000000000000000000000232 /* GalleryViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000135 /* GalleryViews.swift */; };
 		12B0888A2F899FB600730767 /* Media.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 12B088892F899FB600730767 /* Media.xcassets */; };
 /* End PBXBuildFile section */
 
@@ -62,9 +67,11 @@
 		000000000000000000000109 /* LibraryScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryScreen.swift; sourceTree = "<group>"; };
 		000000000000000000000110 /* MapScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MapScreen.swift; sourceTree = "<group>"; };
 		000000000000000000000111 /* AppTypes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppTypes.swift; sourceTree = "<group>"; };
+		000000000000000000000151 /* CivilDay.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CivilDay.swift; sourceTree = "<group>"; };
 		000000000000000000000112 /* AppDesign.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDesign.swift; sourceTree = "<group>"; };
 		000000000000000000000113 /* AppStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppStoreTests.swift; sourceTree = "<group>"; };
 		000000000000000000000115 /* PersistenceController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PersistenceController.swift; sourceTree = "<group>"; };
+		000000000000000000000150 /* LegacyImportRepository.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LegacyImportRepository.swift; sourceTree = "<group>"; };
 		000000000000000000000116 /* PersistenceRepositories.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PersistenceRepositories.swift; sourceTree = "<group>"; };
 		000000000000000000000117 /* SouvieShelfModel.xcdatamodeld */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcdatamodeld; path = SouvieShelfModel.xcdatamodeld; sourceTree = "<group>"; };
 		000000000000000000000118 /* PersistenceRepositoryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PersistenceRepositoryTests.swift; sourceTree = "<group>"; };
@@ -81,8 +88,11 @@
 		000000000000000000000130 /* SettingsScreenTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsScreenTests.swift; sourceTree = "<group>"; };
 		000000000000000000000131 /* LibraryMockupSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryMockupSupport.swift; sourceTree = "<group>"; };
 		000000000000000000000132 /* LibraryScreenTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryScreenTests.swift; sourceTree = "<group>"; };
+		000000000000000000000147 /* OnePhotoCaptureTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnePhotoCaptureTests.swift; sourceTree = "<group>"; };
+		000000000000000000000152 /* LegacyImportTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LegacyImportTests.swift; sourceTree = "<group>"; };
 		000000000000000000000133 /* LibraryMockupHomeScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryMockupHomeScreen.swift; sourceTree = "<group>"; };
 		000000000000000000000134 /* LibraryHomeDesignBundle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryHomeDesignBundle.swift; sourceTree = "<group>"; };
+		000000000000000000000135 /* GalleryViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GalleryViews.swift; sourceTree = "<group>"; };
 		12B088892F899FB600730767 /* Media.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Media.xcassets; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -186,6 +196,8 @@
 			children = (
 				000000000000000000000113 /* AppStoreTests.swift */,
 				000000000000000000000132 /* LibraryScreenTests.swift */,
+				000000000000000000000147 /* OnePhotoCaptureTests.swift */,
+				000000000000000000000152 /* LegacyImportTests.swift */,
 				000000000000000000000118 /* PersistenceRepositoryTests.swift */,
 				000000000000000000000130 /* SettingsScreenTests.swift */,
 			);
@@ -205,6 +217,7 @@
 			children = (
 				000000000000000000000105 /* RepositoryProtocols.swift */,
 				000000000000000000000116 /* PersistenceRepositories.swift */,
+				000000000000000000000150 /* LegacyImportRepository.swift */,
 			);
 			path = Repositories;
 			sourceTree = "<group>";
@@ -239,6 +252,7 @@
 			children = (
 				000000000000000000000109 /* LibraryScreen.swift */,
 				000000000000000000000134 /* LibraryHomeDesignBundle.swift */,
+				000000000000000000000135 /* GalleryViews.swift */,
 				000000000000000000000131 /* LibraryMockupSupport.swift */,
 				000000000000000000000133 /* LibraryMockupHomeScreen.swift */,
 			);
@@ -257,6 +271,7 @@
 			isa = PBXGroup;
 			children = (
 				000000000000000000000111 /* AppTypes.swift */,
+				000000000000000000000151 /* CivilDay.swift */,
 			);
 			path = Models;
 			sourceTree = "<group>";
@@ -412,12 +427,15 @@
 				000000000000000000000208 /* LaunchScreens.swift in Sources */,
 				000000000000000000000209 /* LibraryScreen.swift in Sources */,
 				000000000000000000000231 /* LibraryHomeDesignBundle.swift in Sources */,
+				000000000000000000000232 /* GalleryViews.swift in Sources */,
 				000000000000000000000228 /* LibraryMockupSupport.swift in Sources */,
 				000000000000000000000230 /* LibraryMockupHomeScreen.swift in Sources */,
 				000000000000000000000210 /* MapScreen.swift in Sources */,
 				000000000000000000000211 /* AppTypes.swift in Sources */,
+				000000000000000000000251 /* CivilDay.swift in Sources */,
 				000000000000000000000212 /* AppDesign.swift in Sources */,
 				000000000000000000000216 /* PersistenceController.swift in Sources */,
+				000000000000000000000250 /* LegacyImportRepository.swift in Sources */,
 				000000000000000000000217 /* PersistenceRepositories.swift in Sources */,
 				000000000000000000000218 /* SouvieShelfModel.xcdatamodeld in Sources */,
 				000000000000000000000220 /* LiveServices.swift in Sources */,
@@ -436,6 +454,8 @@
 			files = (
 				000000000000000000000213 /* AppStoreTests.swift in Sources */,
 				000000000000000000000229 /* LibraryScreenTests.swift in Sources */,
+				000000000000000000000247 /* OnePhotoCaptureTests.swift in Sources */,
+				000000000000000000000252 /* LegacyImportTests.swift in Sources */,
 				000000000000000000000219 /* PersistenceRepositoryTests.swift in Sources */,
 				000000000000000000000227 /* SettingsScreenTests.swift in Sources */,
 			);
@@ -505,7 +525,6 @@
 				INFOPLIST_KEY_CKSharingSupported = YES;
 				INFOPLIST_KEY_NSCameraUsageDescription = "SouvieShelf uses the camera so you can add a new souvenir photo.";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "SouvieShelf uses your location to suggest where you got a souvenir.";
-				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "SouvieShelf uses your photo library so you can import souvenir photos.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
@@ -537,7 +556,6 @@
 				INFOPLIST_KEY_CKSharingSupported = YES;
 				INFOPLIST_KEY_NSCameraUsageDescription = "SouvieShelf uses the camera so you can add a new souvenir photo.";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "SouvieShelf uses your location to suggest where you got a souvenir.";
-				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "SouvieShelf uses your photo library so you can import souvenir photos.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";

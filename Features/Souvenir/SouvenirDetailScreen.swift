@@ -6,6 +6,7 @@ import UIKit
 struct SouvenirDetailScreen: View {
     @Environment(\.dismiss) private var dismiss
 
+    private let isNewlySaved: Bool
     private let souvenirID: UUID
     private let activeLibraryContext: ActiveLibraryContext
     private let dependencies: AppDependencies
@@ -20,10 +21,12 @@ struct SouvenirDetailScreen: View {
 
     init(
         souvenirID: UUID,
+        isNewlySaved: Bool = false,
         activeLibraryContext: ActiveLibraryContext,
         dependencies: AppDependencies,
         onOpenRoute: @escaping (AppRoute) -> Void
     ) {
+        self.isNewlySaved = isNewlySaved
         self.souvenirID = souvenirID
         self.activeLibraryContext = activeLibraryContext
         self.dependencies = dependencies
@@ -47,12 +50,25 @@ struct SouvenirDetailScreen: View {
             if let souvenir {
                 ScrollView {
                     VStack(alignment: .leading, spacing: AppSpacing.large) {
-                        SouvenirPhotoPager(photos: souvenir.detailSortedPhotos)
+                        if isNewlySaved {
+                            Label("Saved to Our Library", systemImage: "checkmark.circle.fill")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(GalleryTheme.accent)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        if souvenir.isPhotoLessImport {
+                            Label("No photo saved", systemImage: "photo")
+                                .font(.subheadline)
+                                .foregroundStyle(GalleryTheme.secondary)
+                        } else {
+                            SouvenirPhotoPager(photos: souvenir.orderedPhotos)
+                        }
 
-                        SurfaceCard {
+                        VStack(alignment: .leading, spacing: AppSpacing.medium) {
                             Text(souvenir.detailScreenTitle)
-                                .font(.title2.weight(.semibold))
-                                .foregroundStyle(AppTheme.textPrimary)
+                                .font(.system(.title, design: .serif, weight: .medium))
+                                .foregroundStyle(GalleryTheme.ink)
+                                .accessibilityAddTraits(.isHeader)
 
                             VStack(alignment: .leading, spacing: AppSpacing.medium) {
                                 if let tripRow = souvenir.detailTripRow {
@@ -61,14 +77,14 @@ struct SouvenirDetailScreen: View {
                                             onOpenRoute(.trip(tripID))
                                         } label: {
                                             DetailMetadataRow(
-                                                label: "Trip",
+                                                label: "View trip",
                                                 title: tripRow.title,
                                                 subtitle: tripRow.subtitle,
                                                 showsChevron: true
                                             )
                                         }
                                         .buttonStyle(.plain)
-                                        .accessibilityHint("Opens the trip.")
+                                        .accessibilityLabel("View trip, \(tripRow.title)")
                                     } else {
                                         DetailMetadataRow(
                                             label: "Trip",
@@ -79,7 +95,16 @@ struct SouvenirDetailScreen: View {
                                     }
                                 }
 
-                                if let gotItInPlace = souvenir.detailGotItInPlace {
+                                if let story = souvenir.detailStory {
+                                    Text(story)
+                                        .font(.body)
+                                        .lineSpacing(3)
+                                        .foregroundStyle(GalleryTheme.ink)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                        .accessibilityLabel("Story, \(story)")
+                                }
+
+                                if let gotItInPlace = souvenir.acquisitionPlaceDraft {
                                     DetailMetadataRow(
                                         label: "Got it in",
                                         title: gotItInPlace.displayTitle,
@@ -88,7 +113,7 @@ struct SouvenirDetailScreen: View {
                                     )
                                 }
 
-                                if let fromPlace = souvenir.detailFromPlace {
+                                if let fromPlace = souvenir.originPlaceDraft {
                                     DetailMetadataRow(
                                         label: "From",
                                         title: fromPlace.displayTitle,
@@ -97,7 +122,7 @@ struct SouvenirDetailScreen: View {
                                     )
                                 }
 
-                                if let acquiredDate = souvenir.acquiredDate {
+                                if let acquiredDate = souvenir.acquisitionDate() {
                                     DetailMetadataRow(
                                         label: "Date",
                                         title: acquiredDate.formatted(date: .long, time: .omitted),
@@ -105,18 +130,6 @@ struct SouvenirDetailScreen: View {
                                         showsChevron: false
                                     )
                                 }
-                            }
-                        }
-
-                        if let story = souvenir.detailStory {
-                            SurfaceCard {
-                                Text("Story")
-                                    .font(.headline)
-                                    .foregroundStyle(AppTheme.textPrimary)
-
-                                Text(story)
-                                    .font(.body)
-                                    .foregroundStyle(AppTheme.textPrimary)
                             }
                         }
 
@@ -149,6 +162,8 @@ struct SouvenirDetailScreen: View {
                 }
             }
         }
+        .background { GalleryTheme.canvas.ignoresSafeArea() }
+        .tint(GalleryTheme.accent)
         .navigationTitle(souvenir?.detailScreenTitle ?? "Souvenir")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -243,6 +258,7 @@ struct EditSouvenirSheet: View {
     @State private var selectedPhotoItem: PhotosPickerItem?
     @State private var activePlaceField: AddSouvenirPlaceField?
     @State private var isShowingTripPicker = false
+    @State private var showsPhotoSuggestions = false
 
     private let persistenceController: PersistenceController
     private let tripRepository: any TripRepository
@@ -263,7 +279,6 @@ struct EditSouvenirSheet: View {
                 snapshot: snapshot,
                 activeLibraryContext: activeLibraryContext,
                 souvenirRepository: dependencies.souvenirRepository,
-                permissionCoordinator: dependencies.permissionCoordinator,
                 photoImporter: dependencies.photoImporter
             )
         )
@@ -288,17 +303,17 @@ struct EditSouvenirSheet: View {
                     }
 
                     Button {
-                        Task {
-                            await viewModel.beginPhotoLibraryImport()
-                        }
+                        viewModel.isShowingPhotoLibraryPicker = true
                     } label: {
                         Label("Add Photo", systemImage: "plus")
                     }
                     .disabled(viewModel.isBusy)
 
-                    Text("Keep at least one photo. If the current cover photo is removed, the next remaining photo becomes primary.")
-                        .font(.footnote)
-                        .foregroundStyle(AppTheme.textSecondary)
+                    if !viewModel.allowsEmptyPhotoSet {
+                        Text("Keep at least one photo. If the current cover photo is removed, the next remaining photo becomes primary.")
+                            .font(.footnote)
+                            .foregroundStyle(AppTheme.textSecondary)
+                    }
 
                     if viewModel.isImporting {
                         HStack(spacing: AppSpacing.small) {
@@ -309,6 +324,19 @@ struct EditSouvenirSheet: View {
                     }
                 }
                 .appGroupedRowChrome()
+
+                if let primary = viewModel.photos.first(where: \.isPrimary),
+                   primary.capturedAt != nil || primary.captureLocation != nil {
+                    Section {
+                        PhotoAcquisitionSuggestions(
+                            date: primary.capturedAt, place: primary.captureLocation?.coordinatePlace,
+                            isExpanded: $showsPhotoSuggestions,
+                            useDate: { viewModel.acquiredDate = $0 }, usePlace: { viewModel.gotItInPlace = $0 }
+                        )
+                    }
+                    .appGroupedRowChrome()
+                    .disabled(viewModel.isBusy)
+                }
 
                 Section("Details") {
                     TextField("Title", text: $viewModel.title)
@@ -504,21 +532,20 @@ final class EditSouvenirViewModel: ObservableObject {
     @Published var errorMessage: String?
 
     private let souvenirID: UUID
+    let allowsEmptyPhotoSet: Bool
     private let souvenirRepository: any SouvenirRepository
-    private let permissionCoordinator: any PermissionCoordinating
     private let photoImporter: any PhotoImporting
 
     init(
         snapshot: SouvenirEditSnapshot,
         activeLibraryContext: ActiveLibraryContext,
         souvenirRepository: any SouvenirRepository,
-        permissionCoordinator: any PermissionCoordinating,
         photoImporter: any PhotoImporting
     ) {
         self.activeLibraryContext = activeLibraryContext
         self.souvenirID = snapshot.souvenirID
+        self.allowsEmptyPhotoSet = snapshot.allowsEmptyPhotoSet
         self.souvenirRepository = souvenirRepository
-        self.permissionCoordinator = permissionCoordinator
         self.photoImporter = photoImporter
         self.title = snapshot.title
         self.story = snapshot.story
@@ -534,18 +561,7 @@ final class EditSouvenirViewModel: ObservableObject {
     }
 
     var canSave: Bool {
-        !photos.isEmpty && !isBusy
-    }
-
-    func beginPhotoLibraryImport() async {
-        errorMessage = nil
-        let permissionStatus = await permissionCoordinator.requestAccess(for: .photoLibrary)
-        guard permissionStatus == .authorized else {
-            errorMessage = "Allow Photo Library access in Settings to add souvenir photos."
-            return
-        }
-
-        isShowingPhotoLibraryPicker = true
+        (!photos.isEmpty || allowsEmptyPhotoSet) && !isBusy
     }
 
     func importPhotoLibraryItem(_ item: PhotosPickerItem) async {
@@ -563,14 +579,15 @@ final class EditSouvenirViewModel: ObservableObject {
 
     func removePhoto(id: UUID) {
         do {
-            photos = try SouvenirPhotoEditLogic.removingPhoto(withID: id, from: photos)
+            photos = try SouvenirPhotoEditLogic.removingPhoto(withID: id, from: photos, allowsEmpty: allowsEmptyPhotoSet)
         } catch {
             errorMessage = error.localizedDescription
         }
     }
 
     func save() async -> Bool {
-        guard let primaryPhotoID = photos.first(where: \.isPrimary)?.id ?? photos.first?.id else {
+        let primaryPhotoID = photos.first(where: \.isPrimary)?.id ?? photos.first?.id
+        guard primaryPhotoID != nil || allowsEmptyPhotoSet else {
             errorMessage = "Keep at least one photo on this souvenir."
             return false
         }
@@ -605,6 +622,7 @@ final class EditSouvenirViewModel: ObservableObject {
 
 struct SouvenirEditSnapshot: Equatable, Sendable {
     var souvenirID: UUID
+    var allowsEmptyPhotoSet: Bool
     var title: String
     var story: String
     var acquiredDate: Date?
@@ -619,15 +637,16 @@ struct SouvenirEditSnapshot: Equatable, Sendable {
         }
 
         self.souvenirID = souvenirID
+        self.allowsEmptyPhotoSet = souvenir.isPhotoLessImport
         self.title = souvenir.title ?? ""
         self.story = souvenir.story ?? ""
-        self.acquiredDate = souvenir.acquiredDate
+        self.acquiredDate = souvenir.acquisitionDate()
         self.selectedTrip = souvenir.detailTripSelection
-        self.gotItInPlace = souvenir.detailGotItInPlace
-        self.fromPlace = souvenir.detailFromPlace
-        self.photos = souvenir.detailSortedPhotos.compactMap(EditableSouvenirPhoto.init)
+        self.gotItInPlace = souvenir.acquisitionPlaceDraft
+        self.fromPlace = souvenir.originPlaceDraft
+        self.photos = souvenir.orderedPhotos.compactMap(EditableSouvenirPhoto.init)
 
-        guard !photos.isEmpty else {
+        guard !photos.isEmpty || allowsEmptyPhotoSet else {
             return nil
         }
     }
@@ -644,6 +663,8 @@ struct EditableSouvenirPhoto: Identifiable, Equatable, Sendable {
     let thumbnailData: Data
     var isPrimary: Bool
     let source: Source
+    let capturedAt: Date?
+    let captureLocation: ImportedPhotoLocation?
 
     init?(photoAsset: PhotoAsset) {
         guard let id = photoAsset.id else {
@@ -654,6 +675,12 @@ struct EditableSouvenirPhoto: Identifiable, Equatable, Sendable {
         self.displayImageData = photoAsset.displayImageData ?? Data()
         self.thumbnailData = photoAsset.thumbnailData ?? Data()
         self.isPrimary = photoAsset.isPrimary
+        self.capturedAt = photoAsset.capturedAt
+        if let latitude = photoAsset.captureLatitude, let longitude = photoAsset.captureLongitude {
+            self.captureLocation = ImportedPhotoLocation(latitude: latitude.doubleValue, longitude: longitude.doubleValue)
+        } else {
+            self.captureLocation = nil
+        }
         self.source = .existing
     }
 
@@ -662,6 +689,8 @@ struct EditableSouvenirPhoto: Identifiable, Equatable, Sendable {
         self.displayImageData = importedPhoto.displayImageData
         self.thumbnailData = importedPhoto.thumbnailData
         self.isPrimary = isPrimary
+        self.capturedAt = importedPhoto.capturedAt
+        self.captureLocation = importedPhoto.suggestedLocation
         self.source = .imported(importedPhoto)
     }
 
@@ -704,10 +733,11 @@ enum SouvenirPhotoEditLogic {
 
     static func removingPhoto(
         withID id: UUID,
-        from photos: [EditableSouvenirPhoto]
+        from photos: [EditableSouvenirPhoto],
+        allowsEmpty: Bool = false
     ) throws -> [EditableSouvenirPhoto] {
         let remainingPhotos = photos.filter { $0.id != id }
-        guard !remainingPhotos.isEmpty else {
+        guard !remainingPhotos.isEmpty || allowsEmpty else {
             throw SouvenirPhotoEditError.lastPhotoRequired
         }
 
@@ -726,13 +756,14 @@ enum SouvenirPhotoEditError: LocalizedError, Equatable {
     }
 }
 
-private enum SouvenirDetailFetchRequestFactory {
+enum SouvenirDetailFetchRequestFactory {
     static func make(
         souvenirID: UUID,
         activeLibraryContext: ActiveLibraryContext,
         persistenceController: PersistenceController
     ) -> NSFetchRequest<Souvenir> {
         let request = Souvenir.fetchRequest()
+        request.sortDescriptors = [NSSortDescriptor(key: "createdAt", ascending: true)]
         request.fetchLimit = 1
         request.relationshipKeyPathsForPrefetching = ["photos", "trip"]
         request.predicate = NSCompoundPredicate(
@@ -769,15 +800,15 @@ private struct DetailMetadataRow: View {
             VStack(alignment: .leading, spacing: AppSpacing.xSmall) {
                 Text(label)
                     .font(.caption)
-                    .foregroundStyle(AppTheme.textSecondary)
+                    .foregroundStyle(GalleryTheme.secondary)
 
                 Text(title)
-                    .foregroundStyle(AppTheme.textPrimary)
+                    .foregroundStyle(showsChevron ? GalleryTheme.accent : GalleryTheme.ink)
 
                 if let subtitle {
                     Text(subtitle)
                         .font(.footnote)
-                        .foregroundStyle(AppTheme.textSecondary)
+                        .foregroundStyle(GalleryTheme.secondary)
                 }
             }
 
@@ -786,7 +817,7 @@ private struct DetailMetadataRow: View {
             if showsChevron {
                 Image(systemName: "chevron.right")
                     .font(.footnote.weight(.semibold))
-                    .foregroundStyle(AppTheme.textMuted)
+                    .foregroundStyle(GalleryTheme.accent)
             }
         }
         .contentShape(Rectangle())
@@ -814,6 +845,7 @@ private struct EditFormValueRow: View {
 
 private struct SouvenirPhotoPager: View {
     let photos: [PhotoAsset]
+    @State private var selectedID: NSManagedObjectID?
 
     var body: some View {
         if photos.isEmpty {
@@ -822,42 +854,62 @@ private struct SouvenirPhotoPager: View {
                 title: "Photo unavailable",
                 message: "This souvenir doesn't have a renderable photo right now."
             )
-        } else if photos.count == 1, let photo = photos.first {
-            DetailPhotoPage(photoData: photo.displayImageData)
-        } else {
-            TabView {
-                ForEach(photos, id: \.objectID) { photo in
-                    DetailPhotoPage(photoData: photo.displayImageData)
+        } else if let first = photos.first {
+            if photos.count == 1 {
+                DetailPhotoPage(photo: first)
+            } else {
+                let index = photos.firstIndex { $0.objectID == selectedID } ?? 0
+                let selection = Binding(get: { photos[index].objectID }, set: { selectedID = $0 })
+                VStack(spacing: 0) {
+                    TabView(selection: selection) {
+                        ForEach(photos, id: \.objectID) { photo in
+                            DetailPhotoPage(photo: photo)
+                                .tag(photo.objectID)
+                        }
+                    }
+                    .frame(height: 290)
+                    .tabViewStyle(.page(indexDisplayMode: .never))
+                    HStack(spacing: 8) {
+                        Button { selectedID = photos[index - 1].objectID } label: {
+                            Image(systemName: "chevron.left").frame(width: 44, height: 44)
+                        }
+                        .accessibilityLabel("Previous photo").disabled(index == 0)
+                        Text("Photo \(index + 1) of \(photos.count)")
+                            .font(.footnote.monospacedDigit()).foregroundStyle(GalleryTheme.secondary)
+                        Button { selectedID = photos[index + 1].objectID } label: {
+                            Image(systemName: "chevron.right").frame(width: 44, height: 44)
+                        }
+                        .accessibilityLabel("Next photo").disabled(index == photos.count - 1)
+                    }
+                    .buttonStyle(.borderless)
+                    .tint(GalleryTheme.accent)
                 }
             }
-            .frame(height: 320)
-            .tabViewStyle(.page(indexDisplayMode: .automatic))
         }
     }
 }
 
 private struct DetailPhotoPage: View {
-    let photoData: Data?
+    @ObservedObject var photo: PhotoAsset
 
     var body: some View {
         Group {
-            if let photoData,
-               let image = UIImage(data: photoData) {
+            if let image = photo.displayImageData.flatMap({ UIImage(data: $0) }) ?? photo.thumbnailData.flatMap({ UIImage(data: $0) }) {
                 Image(uiImage: image)
                     .resizable()
                     .scaledToFit()
                     .frame(maxWidth: .infinity, minHeight: 260, maxHeight: 320)
                     .padding(AppSpacing.medium)
-                    .background(AppTheme.placeholderSurface)
-                    .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+                    .background(GalleryTheme.surface)
+                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
             } else {
-                RoundedRectangle(cornerRadius: 24, style: .continuous)
-                    .fill(AppTheme.placeholderSurface)
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .fill(GalleryTheme.surface)
                     .frame(height: 260)
                     .overlay {
                         Image(systemName: "photo")
                             .font(.title2.weight(.semibold))
-                            .foregroundStyle(AppTheme.textSecondary)
+                            .foregroundStyle(GalleryTheme.secondary)
                     }
             }
         }
@@ -948,72 +1000,12 @@ private extension Souvenir {
         )
     }
 
-    var detailGotItInPlace: PlaceDraft? {
-        Self.placeDraft(
-            title: gotItInName,
-            locality: gotItInCity,
-            country: gotItInCountryCode,
-            latitude: gotItInLatitude,
-            longitude: gotItInLongitude
-        )
-    }
-
-    var detailFromPlace: PlaceDraft? {
-        Self.placeDraft(
-            title: fromName,
-            locality: fromCity,
-            country: fromCountryCode,
-            latitude: fromLatitude,
-            longitude: fromLongitude
-        )
-    }
-
-    var detailSortedPhotos: [PhotoAsset] {
-        ((photos as? Set<PhotoAsset>) ?? [])
-            .sorted { lhs, rhs in
-                if lhs.isPrimary != rhs.isPrimary {
-                    return lhs.isPrimary && !rhs.isPrimary
-                }
-
-                if lhs.sortIndex != rhs.sortIndex {
-                    return lhs.sortIndex < rhs.sortIndex
-                }
-
-                return (lhs.createdAt ?? .distantFuture) < (rhs.createdAt ?? .distantFuture)
-            }
-    }
-
     private static func normalizedDisplayValue(_ value: String?) -> String? {
         let collapsed = value?
             .components(separatedBy: .whitespacesAndNewlines)
             .filter { !$0.isEmpty }
             .joined(separator: " ")
         return collapsed?.isEmpty == false ? collapsed : nil
-    }
-
-    private static func placeDraft(
-        title: String?,
-        locality: String?,
-        country: String?,
-        latitude: Double,
-        longitude: Double
-    ) -> PlaceDraft? {
-        let resolvedTitle = normalizedDisplayValue(title)
-        let resolvedLocality = normalizedDisplayValue(locality)
-        let resolvedCountry = normalizedDisplayValue(country)
-        let hasCoordinate = latitude != 0 || longitude != 0
-
-        guard resolvedTitle != nil || resolvedLocality != nil || resolvedCountry != nil || hasCoordinate else {
-            return nil
-        }
-
-        return PlaceDraft(
-            title: resolvedTitle ?? resolvedLocality ?? resolvedCountry ?? "Unnamed place",
-            locality: resolvedLocality,
-            country: resolvedCountry,
-            latitude: hasCoordinate ? latitude : nil,
-            longitude: hasCoordinate ? longitude : nil
-        )
     }
 }
 

@@ -31,6 +31,7 @@ enum StoreScope: String, CaseIterable, Codable, Sendable {
 
 enum AppPhase: String, CaseIterable, Codable, Sendable {
     case launching
+    case waitingForSharedLibrary
     case iCloudUnavailable
     case pairing
     case ready
@@ -512,7 +513,7 @@ struct UpdateSouvenirInput: Equatable, Codable, Sendable {
     var fromPlace: PlaceDraft?
     var photoOrder: [UUID]
     var addedPhotos: [ImportedPhoto]
-    var primaryPhotoID: UUID
+    var primaryPhotoID: UUID?
 }
 
 struct CreateTripInput: Equatable, Codable, Sendable {
@@ -682,7 +683,7 @@ enum MapPresentationLogic {
         )
     }
 
-    private static func coordinate(
+    static func coordinate(
         latitude: Double,
         longitude: Double
     ) -> (latitude: Double, longitude: Double)? {
@@ -705,5 +706,87 @@ enum MapPresentationLogic {
             .filter { !$0.isEmpty }
             .joined(separator: " ")
         return collapsed?.isEmpty == false ? collapsed : nil
+    }
+}
+
+extension Souvenir {
+    var orderedPhotos: [PhotoAsset] {
+        let photoAssets = (photos as? Set<PhotoAsset>) ?? []
+        return photoAssets.sorted { lhs, rhs in
+            if lhs.isPrimary != rhs.isPrimary {
+                return lhs.isPrimary && !rhs.isPrimary
+            }
+
+            if lhs.sortIndex != rhs.sortIndex {
+                return lhs.sortIndex < rhs.sortIndex
+            }
+
+            let leftDate = lhs.createdAt ?? .distantFuture
+            let rightDate = rhs.createdAt ?? .distantFuture
+            if leftDate != rightDate {
+                return leftDate < rightDate
+            }
+            let leftID = lhs.id?.uuidString ?? ""
+            let rightID = rhs.id?.uuidString ?? ""
+            if leftID != rightID {
+                return leftID < rightID
+            }
+            return lhs.objectID.uriRepresentation().absoluteString < rhs.objectID.uriRepresentation().absoluteString
+        }
+    }
+}
+
+extension Souvenir {
+    var isPhotoLessImport: Bool {
+        legacyPhotoCount?.intValue == 0 && (photos?.count ?? 0) == 0
+    }
+
+    var acquisitionPlaceDraft: PlaceDraft? {
+        Self.placeDraft(
+            title: gotItInName,
+            locality: gotItInCity,
+            country: gotItInCountryCode,
+            latitude: gotItInLatitude,
+            longitude: gotItInLongitude
+        )
+    }
+
+    var originPlaceDraft: PlaceDraft? {
+        Self.placeDraft(
+            title: fromName,
+            locality: fromCity,
+            country: fromCountryCode,
+            latitude: fromLatitude,
+            longitude: fromLongitude
+        )
+    }
+
+    private static func placeDraft(
+        title: String?,
+        locality: String?,
+        country: String?,
+        latitude: Double,
+        longitude: Double
+    ) -> PlaceDraft? {
+        func normalize(_ value: String?) -> String? {
+            let text = value?.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
+            return text?.isEmpty == false ? text : nil
+        }
+        let resolvedTitle = normalize(title)
+        let resolvedLocality = normalize(locality)
+        let resolvedCountry = normalize(country)
+        let hasCoordinate = latitude != 0 || longitude != 0
+
+        guard resolvedTitle != nil || resolvedLocality != nil || resolvedCountry != nil || hasCoordinate else {
+            return nil
+        }
+
+        return PlaceDraft(
+            title: resolvedTitle ?? resolvedLocality ?? resolvedCountry ?? "Unnamed place",
+            locality: resolvedLocality,
+            country: resolvedCountry,
+            latitude: hasCoordinate ? latitude : nil,
+            longitude: hasCoordinate ? longitude : nil
+        )
     }
 }
