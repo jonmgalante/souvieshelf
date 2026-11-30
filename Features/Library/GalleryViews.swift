@@ -200,6 +200,11 @@ struct GalleryPhoto: View {
         return photo.thumbnailData.flatMap { UIImage(data: $0) }
     }
 
+    static func hasImage(_ data: Data?) -> Bool {
+        guard let data, let source = CGImageSourceCreateWithData(data as CFData, nil) else { return false }
+        return CGImageSourceGetCount(source) > 0
+    }
+
     nonisolated static func downsample(_ bytes: Data, maxPixels: Int) -> UIImage? {
         guard let source = CGImageSourceCreateWithData(bytes as CFData, nil) else { return nil }
         let options: [CFString: Any] = [kCGImageSourceCreateThumbnailFromImageAlways: true,
@@ -250,19 +255,25 @@ struct GalleryBrowseRow: View {
 extension Souvenir {
     var galleryPhoto: PhotoAsset? {
         orderedPhotos.first { photo in
-            Self.hasImage(photo.thumbnailData) || Self.hasImage(photo.displayImageData)
+            GalleryPhoto.hasImage(photo.thumbnailData) || GalleryPhoto.hasImage(photo.displayImageData)
         }
     }
 
     var primaryThumbnailData: Data? {
         guard let photo = galleryPhoto else { return nil }
-        if let thumb = photo.thumbnailData, Self.hasImage(thumb) { return thumb }
+        if let thumb = photo.thumbnailData, GalleryPhoto.hasImage(thumb) { return thumb }
         guard let display = photo.displayImageData else { return nil }
         return GalleryPhoto.downsample(display, maxPixels: 320)?.jpegData(compressionQuality: 0.8)
     }
 
-    private static func hasImage(_ data: Data?) -> Bool {
-        guard let data, let source = CGImageSourceCreateWithData(data as CFData, nil) else { return false }
-        return CGImageSourceGetCount(source) > 0
+
+}
+
+extension Trip {
+    func explicitCoverData(thumbnail: Bool) -> Data? {
+        let first = thumbnail ? coverThumbnailData : coverImageData
+        if GalleryPhoto.hasImage(first) { return first }
+        let second = thumbnail ? coverImageData : coverThumbnailData
+        return GalleryPhoto.hasImage(second) ? second : nil
     }
 }

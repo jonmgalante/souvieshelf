@@ -56,7 +56,13 @@ struct SouvenirDetailScreen: View {
                                 .foregroundStyle(GalleryTheme.accent)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                         }
-                        SouvenirPhotoPager(photos: souvenir.orderedPhotos)
+                        if souvenir.isPhotoLessImport {
+                            Label("No photo saved", systemImage: "photo")
+                                .font(.subheadline)
+                                .foregroundStyle(GalleryTheme.secondary)
+                        } else {
+                            SouvenirPhotoPager(photos: souvenir.orderedPhotos)
+                        }
 
                         VStack(alignment: .leading, spacing: AppSpacing.medium) {
                             Text(souvenir.detailScreenTitle)
@@ -98,7 +104,7 @@ struct SouvenirDetailScreen: View {
                                         .accessibilityLabel("Story, \(story)")
                                 }
 
-                                if let gotItInPlace = souvenir.detailGotItInPlace {
+                                if let gotItInPlace = souvenir.acquisitionPlaceDraft {
                                     DetailMetadataRow(
                                         label: "Got it in",
                                         title: gotItInPlace.displayTitle,
@@ -107,7 +113,7 @@ struct SouvenirDetailScreen: View {
                                     )
                                 }
 
-                                if let fromPlace = souvenir.detailFromPlace {
+                                if let fromPlace = souvenir.originPlaceDraft {
                                     DetailMetadataRow(
                                         label: "From",
                                         title: fromPlace.displayTitle,
@@ -116,7 +122,7 @@ struct SouvenirDetailScreen: View {
                                     )
                                 }
 
-                                if let acquiredDate = souvenir.acquiredDate {
+                                if let acquiredDate = souvenir.acquisitionDate() {
                                     DetailMetadataRow(
                                         label: "Date",
                                         title: acquiredDate.formatted(date: .long, time: .omitted),
@@ -303,9 +309,11 @@ struct EditSouvenirSheet: View {
                     }
                     .disabled(viewModel.isBusy)
 
-                    Text("Keep at least one photo. If the current cover photo is removed, the next remaining photo becomes primary.")
-                        .font(.footnote)
-                        .foregroundStyle(AppTheme.textSecondary)
+                    if !viewModel.allowsEmptyPhotoSet {
+                        Text("Keep at least one photo. If the current cover photo is removed, the next remaining photo becomes primary.")
+                            .font(.footnote)
+                            .foregroundStyle(AppTheme.textSecondary)
+                    }
 
                     if viewModel.isImporting {
                         HStack(spacing: AppSpacing.small) {
@@ -524,6 +532,7 @@ final class EditSouvenirViewModel: ObservableObject {
     @Published var errorMessage: String?
 
     private let souvenirID: UUID
+    let allowsEmptyPhotoSet: Bool
     private let souvenirRepository: any SouvenirRepository
     private let photoImporter: any PhotoImporting
 
@@ -535,6 +544,7 @@ final class EditSouvenirViewModel: ObservableObject {
     ) {
         self.activeLibraryContext = activeLibraryContext
         self.souvenirID = snapshot.souvenirID
+        self.allowsEmptyPhotoSet = snapshot.allowsEmptyPhotoSet
         self.souvenirRepository = souvenirRepository
         self.photoImporter = photoImporter
         self.title = snapshot.title
@@ -551,7 +561,7 @@ final class EditSouvenirViewModel: ObservableObject {
     }
 
     var canSave: Bool {
-        !photos.isEmpty && !isBusy
+        (!photos.isEmpty || allowsEmptyPhotoSet) && !isBusy
     }
 
     func importPhotoLibraryItem(_ item: PhotosPickerItem) async {
@@ -569,14 +579,15 @@ final class EditSouvenirViewModel: ObservableObject {
 
     func removePhoto(id: UUID) {
         do {
-            photos = try SouvenirPhotoEditLogic.removingPhoto(withID: id, from: photos)
+            photos = try SouvenirPhotoEditLogic.removingPhoto(withID: id, from: photos, allowsEmpty: allowsEmptyPhotoSet)
         } catch {
             errorMessage = error.localizedDescription
         }
     }
 
     func save() async -> Bool {
-        guard let primaryPhotoID = photos.first(where: \.isPrimary)?.id ?? photos.first?.id else {
+        let primaryPhotoID = photos.first(where: \.isPrimary)?.id ?? photos.first?.id
+        guard primaryPhotoID != nil || allowsEmptyPhotoSet else {
             errorMessage = "Keep at least one photo on this souvenir."
             return false
         }
@@ -611,6 +622,7 @@ final class EditSouvenirViewModel: ObservableObject {
 
 struct SouvenirEditSnapshot: Equatable, Sendable {
     var souvenirID: UUID
+    var allowsEmptyPhotoSet: Bool
     var title: String
     var story: String
     var acquiredDate: Date?
@@ -625,15 +637,16 @@ struct SouvenirEditSnapshot: Equatable, Sendable {
         }
 
         self.souvenirID = souvenirID
+        self.allowsEmptyPhotoSet = souvenir.isPhotoLessImport
         self.title = souvenir.title ?? ""
         self.story = souvenir.story ?? ""
-        self.acquiredDate = souvenir.acquiredDate
+        self.acquiredDate = souvenir.acquisitionDate()
         self.selectedTrip = souvenir.detailTripSelection
-        self.gotItInPlace = souvenir.detailGotItInPlace
-        self.fromPlace = souvenir.detailFromPlace
+        self.gotItInPlace = souvenir.acquisitionPlaceDraft
+        self.fromPlace = souvenir.originPlaceDraft
         self.photos = souvenir.orderedPhotos.compactMap(EditableSouvenirPhoto.init)
 
-        guard !photos.isEmpty else {
+        guard !photos.isEmpty || allowsEmptyPhotoSet else {
             return nil
         }
     }
@@ -720,10 +733,11 @@ enum SouvenirPhotoEditLogic {
 
     static func removingPhoto(
         withID id: UUID,
-        from photos: [EditableSouvenirPhoto]
+        from photos: [EditableSouvenirPhoto],
+        allowsEmpty: Bool = false
     ) throws -> [EditableSouvenirPhoto] {
         let remainingPhotos = photos.filter { $0.id != id }
-        guard !remainingPhotos.isEmpty else {
+        guard !remainingPhotos.isEmpty || allowsEmpty else {
             throw SouvenirPhotoEditError.lastPhotoRequired
         }
 
@@ -986,57 +1000,12 @@ private extension Souvenir {
         )
     }
 
-    var detailGotItInPlace: PlaceDraft? {
-        Self.placeDraft(
-            title: gotItInName,
-            locality: gotItInCity,
-            country: gotItInCountryCode,
-            latitude: gotItInLatitude,
-            longitude: gotItInLongitude
-        )
-    }
-
-    var detailFromPlace: PlaceDraft? {
-        Self.placeDraft(
-            title: fromName,
-            locality: fromCity,
-            country: fromCountryCode,
-            latitude: fromLatitude,
-            longitude: fromLongitude
-        )
-    }
-
     private static func normalizedDisplayValue(_ value: String?) -> String? {
         let collapsed = value?
             .components(separatedBy: .whitespacesAndNewlines)
             .filter { !$0.isEmpty }
             .joined(separator: " ")
         return collapsed?.isEmpty == false ? collapsed : nil
-    }
-
-    private static func placeDraft(
-        title: String?,
-        locality: String?,
-        country: String?,
-        latitude: Double,
-        longitude: Double
-    ) -> PlaceDraft? {
-        let resolvedTitle = normalizedDisplayValue(title)
-        let resolvedLocality = normalizedDisplayValue(locality)
-        let resolvedCountry = normalizedDisplayValue(country)
-        let hasCoordinate = latitude != 0 || longitude != 0
-
-        guard resolvedTitle != nil || resolvedLocality != nil || resolvedCountry != nil || hasCoordinate else {
-            return nil
-        }
-
-        return PlaceDraft(
-            title: resolvedTitle ?? resolvedLocality ?? resolvedCountry ?? "Unnamed place",
-            locality: resolvedLocality,
-            country: resolvedCountry,
-            latitude: hasCoordinate ? latitude : nil,
-            longitude: hasCoordinate ? longitude : nil
-        )
     }
 }
 

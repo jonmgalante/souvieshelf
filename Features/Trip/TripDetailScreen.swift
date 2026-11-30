@@ -390,8 +390,8 @@ struct TripEditSnapshot: Equatable, Sendable {
         self.tripID = tripID
         self.title = TripPresentationLogic.normalizedText(trip.title) ?? ""
         self.destinationSummary = TripPresentationLogic.destinationSummary(from: trip.destinationSummary) ?? ""
-        self.startDate = trip.startDate
-        self.endDate = trip.endDate
+        self.startDate = trip.localStartDate
+        self.endDate = trip.localEndDate
     }
 }
 
@@ -553,15 +553,23 @@ private struct TripHeader: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
-            if let cover, let photo = cover.galleryPhoto {
+            let explicit = trip.explicitCoverData(thumbnail: false).flatMap { GalleryPhoto.downsample($0, maxPixels: 720) }
+            let derived = cover?.galleryPhoto
+            if explicit != nil || derived != nil {
                 let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 14))
                                                         : AnyLayout(HStackLayout(spacing: 18))
                 layout {
                     GalleryTheme.surface
                         .aspectRatio(typeSize.isAccessibilitySize ? 1.6 : 0.95, contentMode: .fit)
-                        .overlay { GalleryPhoto(photo: photo, featured: true) }
+                        .overlay {
+                            if let explicit {
+                                Image(uiImage: explicit).resizable().scaledToFill()
+                            } else if let derived {
+                                GalleryPhoto(photo: derived, featured: true)
+                            }
+                        }
                         .clipShape(RoundedRectangle(cornerRadius: 12))
-                        .accessibilityLabel("Trip cover, \(cover.tripDisplayTitle)")
+                        .accessibilityLabel("Trip cover, \(explicit == nil ? cover?.tripDisplayTitle ?? title : title)")
                     heading.frame(maxWidth: .infinity, alignment: .leading)
                 }
             } else {
@@ -604,7 +612,7 @@ private struct TripHeader: View {
             if let destination = TripPresentationLogic.destinationSummary(from: trip.destinationSummary) {
                 Text(destination).font(.subheadline)
             }
-            if let dates = TripPresentationLogic.dateRangeSummary(startDate: trip.startDate, endDate: trip.endDate) {
+            if let dates = TripPresentationLogic.dateRangeSummary(startDate: trip.localStartDate, endDate: trip.localEndDate) {
                 Text(dates).font(.footnote).foregroundStyle(GalleryTheme.secondary)
             }
         }
@@ -669,7 +677,7 @@ private struct TripSouvenirRow: View {
                         city: souvenir.gotItInCity, country: souvenir.gotItInCountryCode) {
                     Text(place).font(.subheadline).foregroundStyle(GalleryTheme.secondary)
                 }
-                if let date = souvenir.acquiredDate {
+                if let date = souvenir.acquisitionDate() {
                     Text(date.formatted(date: .abbreviated, time: .omitted))
                         .font(.footnote).foregroundStyle(GalleryTheme.secondary)
                 }

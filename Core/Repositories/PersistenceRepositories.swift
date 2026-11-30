@@ -468,7 +468,7 @@ final class PersistenceBackedAppBackend: @unchecked Sendable, BootstrapRepositor
             souvenir.id = input.id
             souvenir.title = Self.normalizedOptionalString(input.title)
             souvenir.story = Self.normalizedOptionalString(input.story)
-            souvenir.acquiredDate = input.acquiredOn
+            souvenir.setAcquisitionDate(input.acquiredOn)
             souvenir.createdAt = now
             souvenir.updatedAt = now
             souvenir.library = library
@@ -617,10 +617,6 @@ final class PersistenceBackedAppBackend: @unchecked Sendable, BootstrapRepositor
     }
 
     func updateSouvenir(_ input: UpdateSouvenirInput) async throws {
-        guard !input.photoOrder.isEmpty else {
-            throw SharingRepositoryError.souvenirRequiresAtLeastOnePhoto
-        }
-
         let activeLibraryContext = input.libraryContext
         let now = Date()
         let newPhotoObjectIDs = try await persistenceController.performBackgroundTask { context in
@@ -657,12 +653,18 @@ final class PersistenceBackedAppBackend: @unchecked Sendable, BootstrapRepositor
 
             let requestedPhotoIDs = input.photoOrder
             let requestedPhotoIDSet = Set(requestedPhotoIDs)
-            guard requestedPhotoIDSet.count == requestedPhotoIDs.count,
-                  requestedPhotoIDSet.contains(input.primaryPhotoID) else {
-                throw SharingRepositoryError.invalidPhotoOrdering
+            let existingPhotos = (souvenir.photos as? Set<PhotoAsset>) ?? []
+            if requestedPhotoIDs.isEmpty {
+                guard souvenir.isPhotoLessImport else {
+                    throw SharingRepositoryError.souvenirRequiresAtLeastOnePhoto
+                }
+                guard input.primaryPhotoID == nil else { throw SharingRepositoryError.invalidPhotoOrdering }
+            } else {
+                guard let primary = input.primaryPhotoID, requestedPhotoIDSet.contains(primary),
+                      requestedPhotoIDSet.count == requestedPhotoIDs.count else {
+                    throw SharingRepositoryError.invalidPhotoOrdering
+                }
             }
-
-            let existingPhotos = ((souvenir.photos as? Set<PhotoAsset>) ?? [])
             let existingPhotosByID = Dictionary(
                 uniqueKeysWithValues: existingPhotos.compactMap { asset in
                     asset.id.map { ($0, asset) }
@@ -707,13 +709,19 @@ final class PersistenceBackedAppBackend: @unchecked Sendable, BootstrapRepositor
                 souvenir.trip = nil
             }
 
-            souvenir.title = Self.normalizedOptionalString(input.title)
-            souvenir.story = Self.normalizedOptionalString(input.story)
-            souvenir.acquiredDate = input.acquiredOn
+            if souvenir.legacyRecordID == nil || (souvenir.title ?? "") != (input.title ?? "") {
+                souvenir.title = Self.normalizedOptionalString(input.title)
+            }
+            if souvenir.legacyRecordID == nil || (souvenir.story ?? "") != (input.story ?? "") {
+                souvenir.story = Self.normalizedOptionalString(input.story)
+            }
+            souvenir.setAcquisitionDate(input.acquiredOn)
             souvenir.updatedAt = now
             library.updatedAt = now
 
-            Self.apply(place: input.gotItInPlace, to: souvenir, kind: .gotItIn)
+            if souvenir.legacyRecordID == nil || input.gotItInPlace != souvenir.acquisitionPlaceDraft {
+                Self.apply(place: input.gotItInPlace, to: souvenir, kind: .gotItIn)
+            }
             Self.apply(place: input.fromPlace, to: souvenir, kind: .from)
 
             let removedPhotoIDs = existingPhotoIDs.subtracting(requestedPhotoIDSet)
@@ -823,8 +831,7 @@ final class PersistenceBackedAppBackend: @unchecked Sendable, BootstrapRepositor
                     trip.id = input.id
                     trip.title = title
                     trip.destinationSummary = Self.normalizedOptionalString(input.destinationSummary)
-                    trip.startDate = input.startDate
-                    trip.endDate = input.endDate
+                    trip.setTripDates(start: input.startDate, end: input.endDate)
                     trip.createdAt = now
                     trip.updatedAt = now
                     trip.library = library
@@ -935,8 +942,7 @@ final class PersistenceBackedAppBackend: @unchecked Sendable, BootstrapRepositor
 
             trip.title = normalizedTitle
             trip.destinationSummary = Self.normalizedOptionalString(input.destinationSummary)
-            trip.startDate = input.startDate
-            trip.endDate = input.endDate
+            trip.setTripDates(start: input.startDate, end: input.endDate)
             trip.updatedAt = now
             library.updatedAt = now
 

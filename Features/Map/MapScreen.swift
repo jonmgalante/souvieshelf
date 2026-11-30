@@ -588,7 +588,7 @@ private extension Souvenir {
         return MapSouvenirRecord(
             souvenirID: id,
             title: title,
-            acquiredDate: acquiredDate,
+            acquiredDate: acquisitionDate(),
             updatedAt: updatedAt,
             tripID: trip?.id,
             tripTitle: trip?.title,

@@ -513,7 +513,7 @@ struct UpdateSouvenirInput: Equatable, Codable, Sendable {
     var fromPlace: PlaceDraft?
     var photoOrder: [UUID]
     var addedPhotos: [ImportedPhoto]
-    var primaryPhotoID: UUID
+    var primaryPhotoID: UUID?
 }
 
 struct CreateTripInput: Equatable, Codable, Sendable {
@@ -733,5 +733,60 @@ extension Souvenir {
             }
             return lhs.objectID.uriRepresentation().absoluteString < rhs.objectID.uriRepresentation().absoluteString
         }
+    }
+}
+
+extension Souvenir {
+    var isPhotoLessImport: Bool {
+        legacyPhotoCount?.intValue == 0 && (photos?.count ?? 0) == 0
+    }
+
+    var acquisitionPlaceDraft: PlaceDraft? {
+        Self.placeDraft(
+            title: gotItInName,
+            locality: gotItInCity,
+            country: gotItInCountryCode,
+            latitude: gotItInLatitude,
+            longitude: gotItInLongitude
+        )
+    }
+
+    var originPlaceDraft: PlaceDraft? {
+        Self.placeDraft(
+            title: fromName,
+            locality: fromCity,
+            country: fromCountryCode,
+            latitude: fromLatitude,
+            longitude: fromLongitude
+        )
+    }
+
+    private static func placeDraft(
+        title: String?,
+        locality: String?,
+        country: String?,
+        latitude: Double,
+        longitude: Double
+    ) -> PlaceDraft? {
+        func normalize(_ value: String?) -> String? {
+            let text = value?.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
+            return text?.isEmpty == false ? text : nil
+        }
+        let resolvedTitle = normalize(title)
+        let resolvedLocality = normalize(locality)
+        let resolvedCountry = normalize(country)
+        let hasCoordinate = latitude != 0 || longitude != 0
+
+        guard resolvedTitle != nil || resolvedLocality != nil || resolvedCountry != nil || hasCoordinate else {
+            return nil
+        }
+
+        return PlaceDraft(
+            title: resolvedTitle ?? resolvedLocality ?? resolvedCountry ?? "Unnamed place",
+            locality: resolvedLocality,
+            country: resolvedCountry,
+            latitude: hasCoordinate ? latitude : nil,
+            longitude: hasCoordinate ? longitude : nil
+        )
     }
 }

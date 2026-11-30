@@ -442,8 +442,8 @@ private extension Trip {
 
     var recentlyDeletedDateRangeSummary: String? {
         TripPresentationLogic.dateRangeSummary(
-            startDate: startDate,
-            endDate: endDate
+            startDate: localStartDate,
+            endDate: localEndDate
         )
     }
 

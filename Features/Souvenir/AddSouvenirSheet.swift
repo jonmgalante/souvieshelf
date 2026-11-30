@@ -1102,8 +1102,8 @@ struct TripSelection: Identifiable, Equatable, Sendable {
         self.id = id
         self.title = title
         self.subtitle = Self.subtitle(
-            startDate: trip.startDate,
-            endDate: trip.endDate,
+            startDate: trip.localStartDate,
+            endDate: trip.localEndDate,
             destinationSummary: TripPresentationLogic.destinationSummary(from: trip.destinationSummary)
         )
     }

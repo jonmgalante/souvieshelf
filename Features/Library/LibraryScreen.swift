@@ -235,7 +235,7 @@ private struct LibraryHomeContent: View {
         let featured = filter == .none && query == nil ? GalleryDailyFeature.pick(from: matches, on: today) : nil
         let remaining = matches.filter { $0.objectID != featured?.objectID }
         if let featured {
-            souvenirButton(featured, featured: true, anniversary: GalleryDailyFeature.isAnniversary(featured.acquiredDate, on: today))
+            souvenirButton(featured, featured: true, anniversary: GalleryDailyFeature.isAnniversary(featured.acquisitionDate(), on: today))
                 .padding(.top, 20)
         }
         if !remaining.isEmpty {
@@ -292,7 +292,7 @@ private struct LibraryHomeContent: View {
                         if let id = trip.id { onOpen(.trip(id)) }
                     } label: {
                         GalleryBrowseRow(title: trip.displayTitle, detail: trip.dateRangeSummary, count: summary.souvenirCount,
-                                         thumbnail: summary.coverThumbnailData, symbol: "suitcase")
+                                         thumbnail: trip.explicitCoverData(thumbnail: true) ?? summary.coverThumbnailData, symbol: "suitcase")
                     }
                     .buttonStyle(.plain).disabled(trip.id == nil)
                 }
@@ -362,7 +362,7 @@ enum GalleryDailyFeature {
 
     static func pick(from souvenirs: [Souvenir], on day: Date, calendar: Calendar = .autoupdatingCurrent) -> Souvenir? {
         let active = souvenirs.filter { $0.id != nil && $0.deletedAt == nil }
-        let anniversaries = active.filter { isAnniversary($0.acquiredDate, on: day, calendar: calendar) }
+        let anniversaries = active.filter { isAnniversary($0.acquisitionDate(in: calendar.timeZone), on: day, calendar: calendar) }
         let candidates = anniversaries.isEmpty ? active : anniversaries
         let withContext = candidates.filter { $0.story.normalizedDisplayValue != nil || $0.visibleTripTitle != nil }
         let pool = (withContext.isEmpty ? candidates : withContext).sorted {
@@ -853,7 +853,7 @@ private enum LibraryItemFilter: CaseIterable {
         case .none:
             return true
         case .onThisDay:
-            return GalleryDailyFeature.isAnniversary(souvenir.acquiredDate, on: day)
+            return GalleryDailyFeature.isAnniversary(souvenir.acquisitionDate(), on: day)
         case .needsInfo:
             return souvenir.needsAttention
         }
@@ -1602,7 +1602,7 @@ private extension Souvenir {
     }
 
     var acquiredOrUpdatedSummary: String? {
-        if let acquiredDate {
+        if let acquiredDate = acquisitionDate() {
             return "Got it \(acquiredDate.formatted(date: .abbreviated, time: .omitted))"
         }
 
@@ -1614,7 +1614,7 @@ private extension Souvenir {
     }
 
     var shortAcquiredSummary: String? {
-        if let acquiredDate {
+        if let acquiredDate = acquisitionDate() {
             return acquiredDate.formatted(date: .abbreviated, time: .omitted)
         }
 
@@ -1699,8 +1699,8 @@ private extension Trip {
 
     var dateRangeSummary: String? {
         TripPresentationLogic.dateRangeSummary(
-            startDate: startDate,
-            endDate: endDate
+            startDate: localStartDate,
+            endDate: localEndDate
         )
     }
 
