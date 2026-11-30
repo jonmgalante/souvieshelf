@@ -212,12 +212,18 @@ final class AtlasSurface: UIView, MKMapViewDelegate, UIGestureRecognizerDelegate
         guard map.bounds.width > 0, map.bounds.height > 0 else { return }
         let camera = map.camera
         let viewport = map.bounds.insetBy(dx: -22, dy: -26)
-        // MapKit suppresses native annotation views at orbital distances. Its projection
-        // still follows the live camera, including the curved surface and map rotation.
+        // Native annotations disappear at orbit. Place the controls using the same
+        // live camera as the map and keep their tips on the earth as it turns.
+        let orbital = isWorld && camera.centerCoordinateDistance > 1_000_000
+        let sphere = orbital ? OrbitalPinProjection(camera: camera) { map.convert($0, toPointTo: map) } : nil
         let pins = ProjectedMapPin.visible(groups) { location in
-            if isWorld && camera.centerCoordinateDistance > 1_000_000 &&
-                !ProjectedMapPin.facesCamera(location, center: camera.centerCoordinate, altitude: camera.altitude) { return nil }
-            let point = map.convert(location.coordinate, toPointTo: map)
+            let point: CGPoint
+            if orbital {
+                guard let projected = sphere?.point(at: location) else { return nil }
+                point = projected
+            } else {
+                point = map.convert(location.coordinate, toPointTo: map)
+            }
             return point.x.isFinite && point.y.isFinite && viewport.contains(point) ? point : nil
         }
         let active = Set(pins.map(\.anchor))

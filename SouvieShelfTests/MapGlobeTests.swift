@@ -71,8 +71,19 @@ import XCTest
         XCTAssertEqual(close.count, 1)
         XCTAssertEqual(close.first?.members.count, 2)
         XCTAssertEqual(close.first?.anchor, groups.first?.location)
-        let opposite = CLLocationCoordinate2D(latitude: 0, longitude: 0)
-        XCTAssertFalse(ProjectedMapPin.facesCamera(groups[0].location, center: opposite, altitude: 45_000_000))
+        let center = CLLocationCoordinate2D(latitude: 0, longitude: 0)
+        let camera = MKMapCamera(lookingAtCenter: center, fromDistance: 45_000_000, pitch: 0, heading: 0)
+        let globe = try XCTUnwrap(OrbitalPinProjection(camera: camera) { coordinate in
+            CGPoint(x: 100 + coordinate.longitude * .pi / 180 * 90,
+                    y: 100 - coordinate.latitude * .pi / 180 * 90)
+        })
+        XCTAssertNil(globe.point(at: groups[0].location))
+        let nearLimb = record("Near the edge", country: nil, lat: 0, lon: 75)
+        let annotation = try XCTUnwrap(MapPresentationLogic.annotations(from: [nearLimb], filterContext: scope).first)
+        let point = try XCTUnwrap(globe.point(at: MapLocation(annotation)))
+        XCTAssertEqual(point.y, 100, accuracy: 0.01)
+        XCTAssertGreaterThan(point.x, 170)
+        XCTAssertLessThan(point.x, 181)
     }
 
     func testOneTownStartsAtGlobeDistanceAndScopedMapsStayLocal() throws {

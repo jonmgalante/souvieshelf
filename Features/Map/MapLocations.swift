@@ -96,13 +96,52 @@ struct ProjectedMapPin {
         }
         return pins
     }
+}
 
-    static func facesCamera(_ location: MapLocation, center: CLLocationCoordinate2D, altitude: Double) -> Bool {
-        let radians = Double.pi / 180
-        let lat = location.latitude * radians
-        let viewLat = center.latitude * radians
-        let dot = sin(lat) * sin(viewLat) + cos(lat) * cos(viewLat) * cos((location.longitude - center.longitude) * radians)
-        let earthRadius = 6_371_000.0
-        return dot >= earthRadius / (earthRadius + max(1, altitude))
+/// MapKit's coordinate conversion can place orbital pins past the rendered horizon.
+/// Calibrate the screen axes at the camera center, then project onto the visible sphere.
+struct OrbitalPinProjection {
+    private let latitude: Double
+    private let longitude: Double
+    private let radiusOverAltitude: Double
+    private let origin: CGPoint
+    private let eastAxis: CGVector
+    private let northAxis: CGVector
+
+    init?(camera: MKMapCamera, convert: (CLLocationCoordinate2D) -> CGPoint) {
+        let center = camera.centerCoordinate
+        guard camera.altitude.isFinite, camera.altitude > 0, CLLocationCoordinate2DIsValid(center) else { return nil }
+        latitude = center.latitude * .pi / 180
+        longitude = center.longitude * .pi / 180
+        radiusOverAltitude = 6_371_000 / camera.altitude
+        origin = convert(center)
+
+        // A tangent step along a great circle also works for centers near a pole.
+        let step = 0.005
+        let lat = latitude, lon = longitude
+        func probe(_ bearing: Double) -> CGPoint {
+            let sampleLat = asin(sin(lat) * cos(step) + cos(lat) * sin(step) * cos(bearing))
+            let sampleLon = lon + atan2(sin(bearing) * sin(step) * cos(lat), cos(step) - sin(lat) * sin(sampleLat))
+            let wrapped = atan2(sin(sampleLon), cos(sampleLon))
+            return convert(CLLocationCoordinate2D(latitude: sampleLat * 180 / .pi, longitude: wrapped * 180 / .pi))
+        }
+        func axis(_ positive: CGPoint, _ negative: CGPoint) -> CGVector {
+            CGVector(dx: (positive.x - negative.x) / (2 * step), dy: (positive.y - negative.y) / (2 * step))
+        }
+        eastAxis = axis(probe(.pi / 2), probe(-.pi / 2))
+        northAxis = axis(probe(0), probe(.pi))
+        guard [origin.x, origin.y, eastAxis.dx, eastAxis.dy, northAxis.dx, northAxis.dy].allSatisfy(\.isFinite) else { return nil }
+    }
+
+    func point(at location: MapLocation) -> CGPoint? {
+        let lat = location.latitude * .pi / 180
+        let delta = location.longitude * .pi / 180 - longitude
+        let dot = sin(lat) * sin(latitude) + cos(lat) * cos(latitude) * cos(delta)
+        guard dot >= radiusOverAltitude / (1 + radiusOverAltitude) else { return nil }
+        let east = cos(lat) * sin(delta)
+        let north = cos(latitude) * sin(lat) - sin(latitude) * cos(lat) * cos(delta)
+        let depth = 1 + radiusOverAltitude * (1 - dot)
+        return CGPoint(x: origin.x + (eastAxis.dx * east + northAxis.dx * north) / depth,
+                       y: origin.y + (eastAxis.dy * east + northAxis.dy * north) / depth)
     }
 }

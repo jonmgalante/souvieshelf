@@ -4,6 +4,21 @@ Open **Map** from Our Library to turn the globe. Drag or pinch the map, use the 
 
 From **Library → Trips → Amalfi Coast → View on Map**, the map starts over Ravello. From **Library → Places → Ravello → View on Map**, it starts over the saved place. Both scoped maps stay still. On the full-library globe, VoiceOver, Reduce Motion, selection and leaving the map suspend automatic rotation.
 
+## Simulator captures
+
+[Play the globe walkthrough](globe-walkthrough.mp4). It shows a finger turn toward Japan, the Ravello photo chooser, the ceramic octopus and the return to its preview.
+
+| View | Captures |
+| --- | --- |
+| Library and Map | [Light](library-map-light.jpg) · [Dark](library-map-dark.jpg) |
+| Globe, trip and groups | [Turning toward Japan](globe-turn.jpg) · [Amalfi preview and Kyoto chooser](trip-and-group.jpg) · [Six items becoming five](five-and-six.jpg) |
+| Display sizes | [Accessibility Extra Large and full-width iPad](accessibility-width.jpg) |
+| Basemaps | [Released web and native iPhone](basemaps.jpg) |
+
+The generic simulator build and all 75 project tests passed. The iPhone 17 simulator on iOS 26.1 opened all eight grouped objects by UUID and returned to the same preview. The Kyoto map updated to five after soft deletion and back to six following restoration in Recently Deleted. The Quito fallback, country-only Peru, place navigation, pinching, zoom controls and the camera after Back were exercised in the running app. Tests also cover the prime meridian, date line, far hemisphere, a single-town library and motion suppression.
+
+The wide check used an 820-point iPad Air 11-inch (M3) simulator with a test-only universal build. The distribution target is iPhone. Physical-device testing remains open. All records and object photos in these captures are synthetic. The review apps used local Core Data with CloudKit mirroring disabled.
+
 ## Replay with synthetic souvenirs
 
 Build a separate Debug simulator app with a fresh bundle identifier and the Swift compilation condition `SOUVIESHELF_LOCAL_REHEARSAL`. This condition disables CloudKit mirroring for that simulator app. The map reads its active Core Data library, including country-only souvenirs. Basemap imagery is supplied by Apple Maps.
