@@ -31,6 +31,7 @@ enum StoreScope: String, CaseIterable, Codable, Sendable {
 
 enum AppPhase: String, CaseIterable, Codable, Sendable {
     case launching
+    case waitingForSharedLibrary
     case iCloudUnavailable
     case pairing
     case ready
@@ -569,6 +570,33 @@ struct MapEmptyStateContent: Equatable, Sendable {
 }
 
 enum MapPresentationLogic {
+    private static let countryCodes: [String: String] = {
+        var values: [String: String] = [:]
+        for region in Locale.Region.isoRegions {
+            let code = region.identifier
+            for locale in [Locale(identifier: "en_US_POSIX"), Locale.current] {
+                if let name = locale.localizedString(forRegionCode: code) { values[countryKey(name)] = code }
+            }
+            values[countryKey(code)] = code
+        }
+        return values
+    }()
+
+    private static func countryKey(_ value: String) -> String {
+        value.trimmingCharacters(in: .whitespacesAndNewlines)
+            .folding(options: [.caseInsensitive, .diacriticInsensitive], locale: Locale(identifier: "en_US_POSIX"))
+    }
+
+    static func countryCount(from records: [MapSouvenirRecord], in scope: MapFilterContext) -> Int {
+        let countries = records.filter { includes($0, in: scope) }.compactMap { record -> String? in
+            guard let raw = record.gotItInCountry else { return nil }
+            let key = countryKey(raw)
+            guard let code = countryCodes[key], code != "ZZ" else { return nil }
+            return code
+        }
+        return Set(countries).count
+    }
+
     static func annotations(
         from records: [MapSouvenirRecord],
         filterContext: MapFilterContext
@@ -682,7 +710,7 @@ enum MapPresentationLogic {
         )
     }
 
-    private static func coordinate(
+    static func coordinate(
         latitude: Double,
         longitude: Double
     ) -> (latitude: Double, longitude: Double)? {
@@ -705,5 +733,32 @@ enum MapPresentationLogic {
             .filter { !$0.isEmpty }
             .joined(separator: " ")
         return collapsed?.isEmpty == false ? collapsed : nil
+    }
+}
+
+extension Souvenir {
+    var orderedPhotos: [PhotoAsset] {
+        let photoAssets = (photos as? Set<PhotoAsset>) ?? []
+        return photoAssets.sorted { lhs, rhs in
+            if lhs.isPrimary != rhs.isPrimary {
+                return lhs.isPrimary && !rhs.isPrimary
+            }
+
+            if lhs.sortIndex != rhs.sortIndex {
+                return lhs.sortIndex < rhs.sortIndex
+            }
+
+            let leftDate = lhs.createdAt ?? .distantFuture
+            let rightDate = rhs.createdAt ?? .distantFuture
+            if leftDate != rightDate {
+                return leftDate < rightDate
+            }
+            let leftID = lhs.id?.uuidString ?? ""
+            let rightID = rhs.id?.uuidString ?? ""
+            if leftID != rightID {
+                return leftID < rightID
+            }
+            return lhs.objectID.uriRepresentation().absoluteString < rhs.objectID.uriRepresentation().absoluteString
+        }
     }
 }
