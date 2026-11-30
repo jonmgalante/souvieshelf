@@ -241,11 +241,16 @@ final class PersistenceController: @unchecked Sendable {
 
         switch storeLoadMode {
         case .sqlite:
+            #if DEBUG && targetEnvironment(simulator) && SOUVIESHELF_LOCAL_REHEARSAL
+            // The separate rehearsal app opens a copied SQLite shelf with mirroring disabled.
+            description.cloudKitContainerOptions = nil
+            #else
             let cloudKitOptions = NSPersistentCloudKitContainerOptions(
                 containerIdentifier: configuration.cloudKitContainerIdentifier
             )
             cloudKitOptions.databaseScope = scope == .privateLibrary ? .private : .shared
             description.cloudKitContainerOptions = cloudKitOptions
+            #endif
         case .inMemory:
             description.type = NSInMemoryStoreType
             description.cloudKitContainerOptions = nil

@@ -25,9 +25,11 @@ final class LibraryScreenTests: XCTestCase {
         secondary.displayImageData = image
         XCTAssertEqual(item.galleryPhoto, secondary)
         XCTAssertNotNil(item.primaryThumbnailData.flatMap { UIImage(data: $0) })
+        XCTAssertNil(item.mapPinThumbnailData)
         primary.displayImageData = image
         XCTAssertEqual(item.galleryPhoto, primary)
         XCTAssertEqual(item.orderedPhotos, [primary, secondary])
+        XCTAssertNotNil(item.mapPinThumbnailData.flatMap { UIImage(data: $0) })
         XCTAssertNotNil(item.primaryThumbnailData.flatMap { UIImage(data: $0) })
     }
 
@@ -117,7 +119,11 @@ final class LibraryScreenTests: XCTestCase {
         XCTAssertEqual(try context.fetch(request), [withPin, withoutPin])
         let map = dependencies.mapRepository.souvenirFetchRequest(for: .trip(try XCTUnwrap(trip.id), storeScope: active.storeScope),
                                                                    activeLibraryContext: active)
-        XCTAssertEqual(try context.fetch(map), [withPin])
+        let mapRows = try context.fetch(map)
+        XCTAssertEqual(Set(mapRows), Set([withPin, withoutPin]))
+        let mappable = mapRows.filter { MapPresentationLogic.coordinate(latitude: $0.gotItInLatitude,
+                                                                       longitude: $0.gotItInLongitude) != nil }
+        XCTAssertEqual(mappable, [withPin])
         withoutPin.trip = other
         try context.save()
         XCTAssertEqual(try context.fetch(request), [withPin])

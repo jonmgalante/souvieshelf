@@ -17,6 +17,9 @@
 		000000000000000000000208 /* LaunchScreens.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000108 /* LaunchScreens.swift */; };
 		000000000000000000000209 /* LibraryScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000109 /* LibraryScreen.swift */; };
 		000000000000000000000210 /* MapScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000110 /* MapScreen.swift */; };
+		59A400000000000000000210 /* PhotoPinView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 59A400000000000000000110 /* PhotoPinView.swift */; };
+		59A400000000000000000212 /* SouvenirAtlas.swift in Sources */ = {isa = PBXBuildFile; fileRef = 59A400000000000000000112 /* SouvenirAtlas.swift */; };
+		59A400000000000000000211 /* MapLocations.swift in Sources */ = {isa = PBXBuildFile; fileRef = 59A400000000000000000111 /* MapLocations.swift */; };
 		000000000000000000000211 /* AppTypes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000111 /* AppTypes.swift */; };
 		000000000000000000000212 /* AppDesign.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000112 /* AppDesign.swift */; };
 		000000000000000000000213 /* AppStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000113 /* AppStoreTests.swift */; };
@@ -35,6 +38,7 @@
 		000000000000000000000227 /* SettingsScreenTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000130 /* SettingsScreenTests.swift */; };
 		000000000000000000000228 /* LibraryMockupSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000131 /* LibraryMockupSupport.swift */; };
 		000000000000000000000229 /* LibraryScreenTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000132 /* LibraryScreenTests.swift */; };
+		59A400000000000000000229 /* MapGlobeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 59A400000000000000000132 /* MapGlobeTests.swift */; };
 		000000000000000000000247 /* OnePhotoCaptureTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000147 /* OnePhotoCaptureTests.swift */; };
 		000000000000000000000230 /* LibraryMockupHomeScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000133 /* LibraryMockupHomeScreen.swift */; };
 		000000000000000000000231 /* LibraryHomeDesignBundle.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000134 /* LibraryHomeDesignBundle.swift */; };
@@ -63,6 +67,9 @@
 		000000000000000000000108 /* LaunchScreens.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LaunchScreens.swift; sourceTree = "<group>"; };
 		000000000000000000000109 /* LibraryScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryScreen.swift; sourceTree = "<group>"; };
 		000000000000000000000110 /* MapScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MapScreen.swift; sourceTree = "<group>"; };
+		59A400000000000000000110 /* PhotoPinView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotoPinView.swift; sourceTree = "<group>"; };
+		59A400000000000000000112 /* SouvenirAtlas.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SouvenirAtlas.swift; sourceTree = "<group>"; };
+		59A400000000000000000111 /* MapLocations.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MapLocations.swift; sourceTree = "<group>"; };
 		000000000000000000000111 /* AppTypes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppTypes.swift; sourceTree = "<group>"; };
 		000000000000000000000112 /* AppDesign.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDesign.swift; sourceTree = "<group>"; };
 		000000000000000000000113 /* AppStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppStoreTests.swift; sourceTree = "<group>"; };
@@ -83,6 +90,7 @@
 		000000000000000000000130 /* SettingsScreenTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsScreenTests.swift; sourceTree = "<group>"; };
 		000000000000000000000131 /* LibraryMockupSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryMockupSupport.swift; sourceTree = "<group>"; };
 		000000000000000000000132 /* LibraryScreenTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryScreenTests.swift; sourceTree = "<group>"; };
+		59A400000000000000000132 /* MapGlobeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MapGlobeTests.swift; sourceTree = "<group>"; };
 		000000000000000000000147 /* OnePhotoCaptureTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnePhotoCaptureTests.swift; sourceTree = "<group>"; };
 		000000000000000000000133 /* LibraryMockupHomeScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryMockupHomeScreen.swift; sourceTree = "<group>"; };
 		000000000000000000000134 /* LibraryHomeDesignBundle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryHomeDesignBundle.swift; sourceTree = "<group>"; };
@@ -190,6 +198,7 @@
 			children = (
 				000000000000000000000113 /* AppStoreTests.swift */,
 				000000000000000000000132 /* LibraryScreenTests.swift */,
+				59A400000000000000000132 /* MapGlobeTests.swift */,
 				000000000000000000000147 /* OnePhotoCaptureTests.swift */,
 				000000000000000000000118 /* PersistenceRepositoryTests.swift */,
 				000000000000000000000130 /* SettingsScreenTests.swift */,
@@ -255,6 +264,9 @@
 			isa = PBXGroup;
 			children = (
 				000000000000000000000110 /* MapScreen.swift */,
+				59A400000000000000000110 /* PhotoPinView.swift */,
+				59A400000000000000000112 /* SouvenirAtlas.swift */,
+				59A400000000000000000111 /* MapLocations.swift */,
 			);
 			path = Map;
 			sourceTree = "<group>";
@@ -422,6 +434,9 @@
 				000000000000000000000228 /* LibraryMockupSupport.swift in Sources */,
 				000000000000000000000230 /* LibraryMockupHomeScreen.swift in Sources */,
 				000000000000000000000210 /* MapScreen.swift in Sources */,
+				59A400000000000000000210 /* PhotoPinView.swift in Sources */,
+				59A400000000000000000212 /* SouvenirAtlas.swift in Sources */,
+				59A400000000000000000211 /* MapLocations.swift in Sources */,
 				000000000000000000000211 /* AppTypes.swift in Sources */,
 				000000000000000000000212 /* AppDesign.swift in Sources */,
 				000000000000000000000216 /* PersistenceController.swift in Sources */,
@@ -443,6 +458,7 @@
 			files = (
 				000000000000000000000213 /* AppStoreTests.swift in Sources */,
 				000000000000000000000229 /* LibraryScreenTests.swift in Sources */,
+				59A400000000000000000229 /* MapGlobeTests.swift in Sources */,
 				000000000000000000000247 /* OnePhotoCaptureTests.swift in Sources */,
 				000000000000000000000219 /* PersistenceRepositoryTests.swift in Sources */,
 				000000000000000000000227 /* SettingsScreenTests.swift in Sources */,

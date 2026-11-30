@@ -254,8 +254,12 @@ extension Souvenir {
         }
     }
 
-    var primaryThumbnailData: Data? {
-        guard let photo = galleryPhoto else { return nil }
+    var primaryThumbnailData: Data? { thumbnailData(for: galleryPhoto) }
+
+    var mapPinThumbnailData: Data? { thumbnailData(for: orderedPhotos.first) }
+
+    private func thumbnailData(for asset: PhotoAsset?) -> Data? {
+        guard let photo = asset else { return nil }
         if let thumb = photo.thumbnailData, Self.hasImage(thumb) { return thumb }
         guard let display = photo.displayImageData else { return nil }
         return GalleryPhoto.downsample(display, maxPixels: 320)?.jpegData(compressionQuality: 0.8)

@@ -1189,8 +1189,7 @@ final class PersistenceBackedAppBackend: @unchecked Sendable, BootstrapRepositor
 
         var predicates: [NSPredicate] = [
             NSPredicate(format: "library.id == %@", activeLibraryContext.libraryID as CVarArg),
-            NSPredicate(format: "deletedAt == NIL"),
-            NSPredicate(format: "gotItInLatitude != 0 OR gotItInLongitude != 0")
+            NSPredicate(format: "deletedAt == NIL")
         ]
 
         if let tripID = context.tripID {

@@ -570,6 +570,33 @@ struct MapEmptyStateContent: Equatable, Sendable {
 }
 
 enum MapPresentationLogic {
+    private static let countryCodes: [String: String] = {
+        var values: [String: String] = [:]
+        for region in Locale.Region.isoRegions {
+            let code = region.identifier
+            for locale in [Locale(identifier: "en_US_POSIX"), Locale.current] {
+                if let name = locale.localizedString(forRegionCode: code) { values[countryKey(name)] = code }
+            }
+            values[countryKey(code)] = code
+        }
+        return values
+    }()
+
+    private static func countryKey(_ value: String) -> String {
+        value.trimmingCharacters(in: .whitespacesAndNewlines)
+            .folding(options: [.caseInsensitive, .diacriticInsensitive], locale: Locale(identifier: "en_US_POSIX"))
+    }
+
+    static func countryCount(from records: [MapSouvenirRecord], in scope: MapFilterContext) -> Int {
+        let countries = records.filter { includes($0, in: scope) }.compactMap { record -> String? in
+            guard let raw = record.gotItInCountry else { return nil }
+            let key = countryKey(raw)
+            guard let code = countryCodes[key], code != "ZZ" else { return nil }
+            return code
+        }
+        return Set(countries).count
+    }
+
     static func annotations(
         from records: [MapSouvenirRecord],
         filterContext: MapFilterContext

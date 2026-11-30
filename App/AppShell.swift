@@ -27,8 +27,8 @@ struct AppShell: View {
                     }
                     .tag(MainTab.map)
             }
-            .tint(store.selectedTab == .library ? GalleryTheme.accent : AppTheme.librarySelectedTabAccent)
-            .toolbarBackground(store.selectedTab == .library ? GalleryTheme.canvas : LibraryHomeDesign.Colors.elevatedSurface, for: .tabBar)
+            .tint(GalleryTheme.accent)
+            .toolbarBackground(GalleryTheme.canvas, for: .tabBar)
             .toolbarBackground(.visible, for: .tabBar)
             .navigationDestination(for: AppRoute.self) { route in
                 destination(for: route)
@@ -91,6 +91,8 @@ struct AppShell: View {
                     filterContext: store.mapFilterContext,
                     activeLibraryContext: activeLibraryContext,
                     mapRepository: environment.dependencies.mapRepository,
+                    isAddPresented: store.isShowingAddSheet,
+                    onAdd: store.presentAddSheet,
                     onOpenRoute: { route in
                         store.open(route)
                     }

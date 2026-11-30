@@ -75,8 +75,9 @@ func makePackage(app: URL, output: URL, name: String) throws {
     }
     let library = insert("Library", 1, values: ["title": "Our Library"])
     if name != "Empty" {
+        let mapShelf = name == "Map"
         let revisit = name == "Trips"
-        let titles = revisit ? ["Amalfi Coast", "Morocco", "Kyoto in spring"] : ["Amalfi Coast", "Morocco"]
+        let titles = mapShelf ? ["Amalfi Coast", "Kyoto in spring", "Peru"] : revisit ? ["Amalfi Coast", "Morocco", "Kyoto in spring"] : ["Amalfi Coast", "Morocco"]
         let trips = titles.enumerated().map { index, title in
             insert("Trip", 10 + index, values: ["title": title, "library": library])
         }
@@ -87,7 +88,23 @@ func makePackage(app: URL, output: URL, name: String) throws {
                                        "startDate": calendar.date(byAdding: .day, value: -3, to: anniversary)!,
                                        "endDate": calendar.date(byAdding: .day, value: 2, to: anniversary)!])
         }
-        for (index, sample) in samples.enumerated() {
+        var collection = samples
+        if mapShelf {
+            collection = [
+                samples[0],
+                Sample(title: "Lemon plate", story: "From the same little shop.", place: "Ravello",
+                       trip: 0, image: samples[1].image),
+                Sample(title: "Blue tea cup", story: "The first thing we unpacked.", place: "Kyoto", trip: 1, image: samples[3].image),
+                Sample(title: "Indigo cloth", story: nil, place: "Kyoto", trip: 1, image: samples[4].image),
+                Sample(title: "Tea bowl", story: nil, place: "Kyoto", trip: 1, image: samples[6].image),
+                Sample(title: "Pottery tile", story: nil, place: "Kyoto", trip: 1, image: samples[1].image),
+                Sample(title: "Brass lantern", story: nil, place: "Kyoto", trip: 1, image: samples[5].image),
+                Sample(title: "Carved figure", story: nil, place: "Kyoto", trip: 1, image: samples[2].image),
+                Sample(title: "Equator ticket", story: "One foot in each hemisphere.", place: "Quito", trip: nil, image: nil),
+                Sample(title: "Lima keepsake", story: nil, place: "Lima", trip: 2, image: nil)
+            ]
+        }
+        for (index, sample) in collection.enumerated() {
             let object = insert("Souvenir", 20 + index, values: ["library": library])
             object.setValue(sample.title, forKey: "title")
             object.setValue(sample.story, forKey: "story")
@@ -114,6 +131,19 @@ func makePackage(app: URL, output: URL, name: String) throws {
                 if index == 2 || (4...6).contains(index) {
                     object.setValue(calendar.date(byAdding: .day, value: -12, to: anniversary), forKey: "acquiredDate")
                 }
+            }
+            if mapShelf {
+                let location: (country: String, latitude: Double, longitude: Double)
+                switch index {
+                case 0...1: location = ("Italy", 40.6491, 14.6115)
+                case 2...7: location = ("Japan", 35.0116, 135.7681)
+                case 8: location = ("Ecuador", 0, -78.4558)
+                default: location = ("Peru", 0, 0)
+                }
+                object.setValue(location.country, forKey: "gotItInCountryCode")
+                object.setValue(location.latitude, forKey: "gotItInLatitude")
+                object.setValue(location.longitude, forKey: "gotItInLongitude")
+                if index == 0 { object.setValue(anniversary, forKey: "acquiredDate") }
             }
             if let url = sample.image {
                 let (display, image) = try jpeg(url, maxSide: 900)
@@ -145,11 +175,11 @@ func makePackage(app: URL, output: URL, name: String) throws {
     try files.moveItem(at: scratch, to: package)
     print(package.path)
 }
-precondition(CommandLine.arguments.count == 4, "Usage: swift make-fixture.swift <simulator.app> <output directory> <empty|populated|trips>")
+precondition(CommandLine.arguments.count == 4, "Usage: swift make-fixture.swift <simulator.app> <output directory> <empty|populated|trips|map>")
 let app = URL(fileURLWithPath: CommandLine.arguments[1])
 let output = URL(fileURLWithPath: CommandLine.arguments[2])
 switch CommandLine.arguments[3] {
-case "empty", "populated", "trips":
+case "empty", "populated", "trips", "map":
     try makePackage(app: app, output: output, name: CommandLine.arguments[3].capitalized)
-default: fatalError("Choose empty, populated, or trips")
+default: fatalError("Choose empty, populated, trips, or map")
 }
