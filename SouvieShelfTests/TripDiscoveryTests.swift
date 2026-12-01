@@ -1,9 +1,41 @@
 import CoreData
+import ImageIO
+import UIKit
+import UniformTypeIdentifiers
 import XCTest
 
 @testable import SouvieShelf
 
 final class TripDiscoveryTests: XCTestCase {
+    @MainActor func testSharedTripPhotoLabelsUsePositionsAndExistingCaptions() throws {
+        let persistence = try PersistenceController.inMemory()
+        let entity = try XCTUnwrap(persistence.container.managedObjectModel.entitiesByName["TripContextPhoto"])
+        let first = TripContextPhoto(entity: entity, insertInto: nil)
+        let second = TripContextPhoto(entity: entity, insertInto: nil)
+        let image = UIGraphicsImageRenderer(size: CGSize(width: 2, height: 2)).image { renderer in
+            renderer.fill(CGRect(x: 0, y: 0, width: 2, height: 2))
+        }
+        let pixels = try XCTUnwrap(image.cgImage)
+        func jpeg(_ properties: [CFString: Any]) throws -> Data {
+            let data = NSMutableData()
+            let destination = try XCTUnwrap(CGImageDestinationCreateWithData(data, UTType.jpeg.identifier as CFString, 1, nil))
+            CGImageDestinationAddImage(destination, pixels, properties as CFDictionary)
+            XCTAssertTrue(CGImageDestinationFinalize(destination))
+            return data as Data
+        }
+
+        first.displayImageData = try jpeg([kCGImagePropertyTIFFDictionary: [kCGImagePropertyTIFFArtist: "Photographer"]])
+        second.displayImageData = try jpeg([:])
+        XCTAssertEqual(first.tripPhotoLabel(position: 1, total: 2), "Trip photo 1 of 2")
+        XCTAssertEqual(second.tripPhotoLabel(position: 2, total: 2), "Trip photo 2 of 2")
+
+        first.displayImageData = try jpeg([kCGImagePropertyIPTCDictionary: [kCGImagePropertyIPTCCaptionAbstract: "  Our first ferry  "]])
+        XCTAssertEqual(first.tripPhotoLabel(position: 1, total: 2), "Trip photo 1 of 2, Our first ferry")
+        second.displayImageData = try jpeg([kCGImagePropertyIPTCDictionary: [kCGImagePropertyIPTCCaptionAbstract: "  "]])
+        second.thumbnailData = try jpeg([kCGImagePropertyTIFFDictionary: [kCGImagePropertyTIFFImageDescription: "The lemon plate"]])
+        XCTAssertEqual(second.tripPhotoLabel(position: 2, total: 3), "Trip photo 2 of 3, The lemon plate")
+    }
+
     func testBuiltAppUsesExplicitLimitedPhotoManagement() {
         XCTAssertEqual(
             Bundle.main.object(forInfoDictionaryKey: "PHPhotoLibraryPreventAutomaticLimitedAccessAlert")

@@ -1,4 +1,5 @@
 import CoreData
+import ImageIO
 import SwiftUI
 
 extension Trip {
@@ -12,10 +13,30 @@ extension Trip {
     }
 }
 
+extension TripContextPhoto {
+    func tripPhotoLabel(position: Int, total: Int) -> String {
+        let ordinal = String(localized: "Trip photo \(position) of \(total)")
+        guard let caption = Self.caption(in: displayImageData) ?? Self.caption(in: thumbnailData) else { return ordinal }
+        return "\(ordinal), \(caption)"
+    }
+
+    // Image I/O maps embedded IPTC captions and TIFF descriptions to dc:description.
+    private static func caption(in sharedData: Data?) -> String? {
+        guard let sharedData,
+              let source = CGImageSourceCreateWithData(sharedData as CFData, nil),
+              let metadata = CGImageSourceCopyMetadataAtIndex(source, 0, nil),
+              let description = CGImageMetadataCopyStringValueWithPath(metadata, nil, "dc:description" as CFString) as String?
+        else { return nil }
+        let caption = description.trimmingCharacters(in: .whitespacesAndNewlines)
+        return caption.isEmpty ? nil : caption
+    }
+}
+
 struct TripContextPhotos: View {
     let photos: FetchedResults<TripContextPhoto>
     let find: () -> Void
     @State private var opened: TripContextPhoto?
+    @AccessibilityFocusState(for: .voiceOver) private var focusedPhoto: NSManagedObjectID?
 
     static func request(tripID: UUID, library: ActiveLibraryContext, persistence: PersistenceController) -> NSFetchRequest<TripContextPhoto> {
         let request = TripContextPhoto.fetchRequest()
@@ -41,8 +62,8 @@ struct TripContextPhotos: View {
                     GalleryTheme.secondary)
             } else {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 95))], spacing: 6) {
-                    ForEach(photos, id: \.objectID) { photo in
-                        if let data = photo.thumbnailData, let image = UIImage(data: data) {
+                    ForEach(Array(photos.enumerated()), id: \.element.objectID) { index, photo in
+                        if let data = photo.thumbnailData ?? photo.displayImageData, let image = UIImage(data: data) {
                             Button {
                                 opened = photo
                             } label: {
@@ -51,8 +72,10 @@ struct TripContextPhotos: View {
                                         Image(uiImage: image).resizable().scaledToFill().allowsHitTesting(false)
                                     }
                                     .clipped().cornerRadius(7).contentShape(Rectangle())
-                            }.accessibilityLabel("Open shared trip photo").accessibilityIdentifier(
-                                "trip.contextPhoto")
+                            }
+                            .accessibilityLabel(photo.tripPhotoLabel(position: index + 1, total: photos.count))
+                            .accessibilityIdentifier("trip.contextPhoto")
+                            .accessibilityFocused($focusedPhoto, equals: photo.objectID)
                         }
                     }
                 }
@@ -61,12 +84,19 @@ struct TripContextPhotos: View {
         }.frame(maxWidth: .infinity, alignment: .leading)
             .sheet(item: $opened) { photo in
                 NavigationStack {
-                    if let data = photo.displayImageData, let image = UIImage(data: data) {
-                        Image(uiImage: image).resizable().scaledToFit().accessibilityLabel("Shared trip photo")
-                            .navigationTitle("Trip photo").navigationBarTitleDisplayMode(.inline)
-                            .toolbar { Button("Done") { opened = nil } }
+                    Group {
+                        if let index = photos.firstIndex(where: { $0.objectID == photo.objectID }),
+                           let data = photo.displayImageData ?? photo.thumbnailData, let image = UIImage(data: data) {
+                            Image(uiImage: image).resizable().scaledToFit()
+                                .accessibilityLabel(photo.tripPhotoLabel(position: index + 1, total: photos.count))
+                        } else {
+                            ContentUnavailableView("Trip photo unavailable", systemImage: "photo")
+                        }
                     }
+                    .navigationTitle("Trip photo").navigationBarTitleDisplayMode(.inline)
+                    .toolbar { Button("Done") { opened = nil } }
                 }
+                .onDisappear { focusedPhoto = photo.objectID }
             }
     }
 }
