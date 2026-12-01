@@ -610,7 +610,7 @@
 				);
 				MARKETING_VERSION = 1.1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.souvieshelf.app;
-				SOUVIESHELF_CLOUDKIT_CONTAINER = "";
+				SOUVIESHELF_CLOUDKIT_CONTAINER = iCloud.com.souvieshelf.app;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
@@ -646,7 +646,7 @@
 				);
 				MARKETING_VERSION = 1.1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.souvieshelf.app;
-				SOUVIESHELF_CLOUDKIT_CONTAINER = "";
+				SOUVIESHELF_CLOUDKIT_CONTAINER = iCloud.com.souvieshelf.app;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
