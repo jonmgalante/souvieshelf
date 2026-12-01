@@ -36,7 +36,8 @@ struct DiscoveryActionStyle: ButtonStyle {
 
 private enum DiscoverySheet: Identifiable {
     case edit(TripSuggestion)
-    case manual, confirm
+    case manual
+    case confirm([TripSuggestion])
     case split(TripSuggestion)
     case merge
     case contribution(TripSuggestion)
@@ -157,17 +158,18 @@ struct TripDiscoveryScreen: View {
         .safeAreaInset(edge: .bottom) {
             if !chosen.isEmpty && targetID == nil {
                 VStack(spacing: 5) {
-                    if chosen.count > 1 {
+                    if chosen.count > 1 && chosen.allSatisfy({ $0.extensionTripID == nil }) {
                         Button("Merge into one itinerary") { sheet = .merge }.font(.subheadline)
                     }
                     Button("Review \(chosen.count) selected \(chosen.count == 1 ? "trip" : "trips")") {
-                        sheet = .confirm
+                        sheet = .confirm(chosen)
                     }
                     .buttonStyle(DiscoveryActionStyle()).accessibilityIdentifier("discovery.review")
                 }.padding(.horizontal, 20).padding(.vertical, 8).background(GalleryTheme.canvas)
             }
         }
         .onChange(of: discovery.revision) { _, _ in sheet = nil }
+        .task(id: Set(shelf.map(\.id))) { await discovery.recoverAcceptedTrips(on: Set(shelf.map(\.id))) }
         .sheet(item: $sheet) { entry in
             NavigationStack {
                 switch entry {
@@ -195,9 +197,9 @@ struct TripDiscoveryScreen: View {
                             }
                         }
                     }.navigationTitle("Merge trips")
-                case .confirm:
+                case .confirm(let items):
                     DiscoveryConfirmation(
-                        items: chosen, shelf: shelf, discovery: discovery, repository: repository
+                        items: items, shelf: shelf, discovery: discovery, repository: repository
                     ) { sheet = nil }
                 case .contribution(let item):
                     DiscoveryPhotoChooser(item: item, discovery: discovery)
@@ -208,7 +210,7 @@ struct TripDiscoveryScreen: View {
                                                           repository: repository, fixedTripID: targetID) { sheet = nil }
                                 }
                                 .buttonStyle(DiscoveryActionStyle()).padding()
-                                .disabled((discovery.images[item.id] ?? []).isEmpty)
+                                .disabled(discovery.selectedPhotos(for: item.id).isEmpty)
                             }
                         }
                 }
@@ -292,6 +294,9 @@ struct TripDiscoveryScreen: View {
 
     private func suggestion(_ card: TripSuggestion) -> some View {
         VStack(alignment: .leading, spacing: 9) {
+            if let id = card.extensionTripID, let trip = shelf.first(where: { $0.id == id }) {
+                Text("Proposed extension to \(trip.title)").font(.subheadline.weight(.semibold))
+            }
             HStack(alignment: .top) {
                 Button {
                     sheet = .edit(card)
@@ -386,13 +391,17 @@ private struct DiscoveryEditor: View {
     }
     var body: some View {
         Form {
-            Section("Trip details") {
-                TextField("Trip name", text: $draft.title)
-                TextField("Destination", text: $draft.destination)
-                DatePicker("Start", selection: dayBinding($draft.start), displayedComponents: .date)
-                DatePicker(
-                    "End", selection: dayBinding($draft.end), in: TripDay.date(draft.start)...,
-                    displayedComponents: .date)
+            if draft.extensionTripID != nil {
+                Section("Proposed extension") { Text(draft.dateRange) }
+            } else {
+                Section("Trip details") {
+                    TextField("Trip name", text: $draft.title)
+                    TextField("Destination", text: $draft.destination)
+                    DatePicker("Start", selection: dayBinding($draft.start), displayedComponents: .date)
+                    DatePicker(
+                        "End", selection: dayBinding($draft.end), in: TripDay.date(draft.start)...,
+                        displayedComponents: .date)
+                }
             }
             if !isNew {
                 Section("Photo evidence") {
@@ -407,7 +416,7 @@ private struct DiscoveryEditor: View {
                     }
                 }
                 Section {
-                    if original.start < original.end { Button("Split trip by date", action: split) }
+                    if original.extensionTripID == nil && original.start < original.end { Button("Split trip by date", action: split) }
                     Button("Dismiss suggestion", role: .destructive) {
                         Task {
                             await discovery.edit([original], to: [])
@@ -493,14 +502,12 @@ private struct DiscoveryPhotoChooser: View {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 90))], spacing: 6) {
                     ForEach(assets) { asset in
                         Button {
-                            var choice = discovery.images[item.id] ?? []
-                            if !choice.insert(asset.id).inserted { choice.remove(asset.id) }
-                            discovery.images[item.id] = choice
+                            discovery.togglePhoto(asset.id, for: item.id)
                         } label: {
                             DiscoveryThumbnail(id: asset.id).aspectRatio(1, contentMode: .fit)
                                 .overlay(alignment: .topTrailing) {
                                     Image(
-                                        systemName: discovery.images[item.id]?.contains(asset.id) == true
+                                        systemName: discovery.selectedPhotos(for: item.id).contains(asset.id)
                                             ? "checkmark.circle.fill" : "circle"
                                     )
                                     .font(.title3).foregroundStyle(.white, GalleryTheme.accent).shadow(
@@ -513,7 +520,7 @@ private struct DiscoveryPhotoChooser: View {
                                 + (asset.date?.formatted(date: .abbreviated, time: .shortened) ?? "this trip")
                         )
                         .accessibilityAddTraits(
-                            discovery.images[item.id]?.contains(asset.id) == true ? .isSelected : []
+                            discovery.selectedPhotos(for: item.id).contains(asset.id) ? .isSelected : []
                         )
                         .accessibilityIdentifier("discovery.photo")
                     }
@@ -534,7 +541,7 @@ private struct DiscoveryConfirmation: View {
     let fixedTripID: UUID?
     let close: () -> Void
 
-    @State private var chosen: [String: UUID]
+    @State private var chosen: [String: DiscoveryTripTarget] = [:]
     @State private var review: PreparedTripReview?
     @State private var loadError: String?
     @State private var attempt = 0
@@ -547,15 +554,23 @@ private struct DiscoveryConfirmation: View {
         self.repository = repository
         self.fixedTripID = fixedTripID
         self.close = close
-        var matches: [String: UUID] = [:]
-        for item in items { matches[item.id] = fixedTripID ?? shelf.first(where: { $0.matches(item) })?.id }
-        _chosen = State(initialValue: matches)
+    }
+
+    private func target(for item: TripSuggestion) -> DiscoveryTripTarget {
+        if let id = fixedTripID ?? item.extensionTripID { return .existing(id) }
+        if case let .existing(id) = chosen[item.id], !shelf.contains(where: { $0.id == id && $0.overlaps(item) }) { return .choose }
+        return chosen[item.id] ?? .suggested(for: item, among: shelf)
     }
 
     private var selections: [DiscoverySelection] {
-        items.map { item in
-            let id = chosen[item.id]
-            return DiscoverySelection(item: item, tripID: id, photos: discovery.images[item.id] ?? [],
+        items.compactMap { item in
+            let id: UUID?
+            switch target(for: item) {
+            case .choose: return nil
+            case .existing(let existing): id = existing
+            case .newTrip: id = nil
+            }
+            return DiscoverySelection(item: item, tripID: id, photos: discovery.selectedPhotos(for: item.id),
                                       tripRevision: shelf.first { $0.id == id }?.updatedAt)
         }
     }
@@ -586,7 +601,9 @@ private struct DiscoveryConfirmation: View {
         }
         .safeAreaInset(edge: .bottom) {
             VStack(spacing: 8) {
-                if let loadError {
+                if selections.count != items.count {
+                    Text("Choose where to save each trip.").font(.subheadline).frame(minHeight: 46)
+                } else if let loadError {
                     Text(loadError).font(.footnote).foregroundStyle(GalleryTheme.ink)
                     Button("Try again") { attempt += 1 }
                 } else if let ready = currentReview {
@@ -613,6 +630,7 @@ private struct DiscoveryConfirmation: View {
             guard !discovery.saving else { return }
             review = nil
             loadError = nil
+            guard selections.count == items.count else { return }
             do {
                 let prepared = try await discovery.prepareReview(selections, repository: repository)
                 if !Task.isCancelled { review = prepared }
@@ -628,27 +646,36 @@ private struct DiscoveryConfirmation: View {
     }
 
     @ViewBuilder private func tripSection(_ item: TripSuggestion) -> some View {
-        let matches = shelf.filter { $0.matches(item) }
-        let existing = shelf.first { $0.id == chosen[item.id] }
-        let count = discovery.images[item.id]?.count ?? 0
+        let matches = shelf.filter { $0.overlaps(item) }
+        let target = target(for: item)
+        let existing = shelf.first { target == .existing($0.id) }
+        let count = discovery.selectedPhotos(for: item.id).count
         let index = currentReview?.entries.firstIndex { $0.selection.item.id == item.id }
 
         VStack(alignment: .leading, spacing: 12) {
             Divider().overlay(GalleryTheme.rule)
             Text(existing?.title ?? item.title).font(.system(.title2, design: .serif, weight: .medium))
                 .accessibilityAddTraits(.isHeader)
-            if fixedTripID == nil && !matches.isEmpty {
-                Picker("Save to", selection: Binding(get: { chosen[item.id] }, set: { chosen[item.id] = $0 })) {
-                    Text("A new trip").tag(Optional<UUID>.none)
-                    ForEach(matches) { Text($0.title).tag(Optional($0.id)) }
+            if fixedTripID == nil && item.extensionTripID == nil && !matches.isEmpty {
+                Picker("Save to", selection: Binding(get: { target }, set: { chosen[item.id] = $0 })) {
+                    Text("Choose a trip").tag(DiscoveryTripTarget.choose)
+                    Text("A new trip").tag(DiscoveryTripTarget.newTrip)
+                    ForEach(matches) { Text($0.title).tag(DiscoveryTripTarget.existing($0.id)) }
                 }
                 .pickerStyle(.menu).accessibilityIdentifier("discovery.destination")
             }
             let destination = existing?.destination ?? item.destination
             if !destination.isEmpty { Text(destination).font(.subheadline) }
             if let existing {
-                if let start = existing.start { Text(TripDay.range(start, existing.end ?? start)).font(.subheadline) }
-                Text("Your shared trip details stay as saved.").font(.footnote).foregroundStyle(GalleryTheme.secondary)
+                if item.extensionTripID != nil {
+                    if let start = existing.start { Text("Saved dates: " + TripDay.range(start, existing.end ?? start)).font(.subheadline) }
+                    Text("Proposed dates: " + TripDay.range(min(existing.start ?? item.start, item.start),
+                                                           max(existing.end ?? item.end, item.end))).font(.subheadline.weight(.semibold))
+                    Text(item.stops.map(\.name).joined(separator: " → ")).font(.subheadline)
+                } else {
+                    if let start = existing.start { Text(TripDay.range(start, existing.end ?? start)).font(.subheadline) }
+                    Text("Your shared trip details stay as saved.").font(.footnote).foregroundStyle(GalleryTheme.secondary)
+                }
             } else {
                 Text(item.dateRange).font(.subheadline)
             }

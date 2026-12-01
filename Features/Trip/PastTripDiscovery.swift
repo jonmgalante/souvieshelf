@@ -14,7 +14,8 @@ final class PastTripDiscovery: ObservableObject {
     @Published private(set) var revision = UUID()
     @Published var message: String?
     @Published var selected = Set<String>()
-    @Published var images: [String: Set<String>] = [:]
+    @Published private var imageChoices: [String: Set<String>] = [:]
+    @Published private var draftChoices: [String: Set<String>] = [:]
     private let photos = PhotoTripLibrary()
     private var index: TripDiscoveryIndex?
     private var library: ActiveLibraryContext?
@@ -87,7 +88,8 @@ final class PastTripDiscovery: ObservableObject {
     private func resetPrivateUI() {
         suggestions = []
         selected = []
-        images = [:]
+        imageChoices = [:]
+        draftChoices = [:]
         inventory = nil
         scanned = 0
         total = 0
@@ -203,6 +205,7 @@ final class PastTripDiscovery: ObservableObject {
         scanned = value.consumed
         total = value.total
         suggestions = value.suggestions
+        draftChoices = value.draftSelections
         selected.formIntersection(Set(suggestions.map(\.id)))
     }
 
@@ -219,12 +222,33 @@ final class PastTripDiscovery: ObservableObject {
         }
     }
 
+    func recoverAcceptedTrips(on shelf: Set<UUID>) async {
+        guard let index else { return }
+        do {
+            if let update = try await index.recoverAcceptedTrips(on: shelf), self.index === index,
+               access.readable, access == TripPhotoAccess.current {
+                apply(update)
+            }
+        } catch { message = error.localizedDescription }
+    }
+
     func edit(_ old: [TripSuggestion], to new: [TripSuggestion]) async {
         guard let index else { return }
         do {
-            apply(try await index.replace(old, with: new))
-            for item in old { images[item.id] = nil }
+            let kept = Dictionary(uniqueKeysWithValues: new.map { ($0.id, selectedPhotos(for: $0.id)) })
+            apply(try await index.replace(old, with: new, keeping: kept))
+            for item in old { imageChoices[item.id] = nil }
         } catch { message = error.localizedDescription }
+    }
+
+    func selectedPhotos(for id: String) -> Set<String> {
+        imageChoices[id] ?? draftChoices[id] ?? []
+    }
+
+    func togglePhoto(_ asset: String, for id: String) {
+        var choice = selectedPhotos(for: id)
+        if !choice.insert(asset).inserted { choice.remove(asset) }
+        imageChoices[id] = choice
     }
 
     func assets(for item: TripSuggestion) async -> [DiscoveryAsset] {
@@ -237,10 +261,10 @@ final class PastTripDiscovery: ObservableObject {
 
     func linkedDraft(_ trip: ShelfTripMatch) -> TripSuggestion? {
         guard let start = trip.start else { return nil }
-        let match = suggestions.first(where: trip.matches)
+        let stops = suggestions.filter(trip.matches).flatMap(\.stops)
         return TripSuggestion(
             id: "shelf-" + trip.id.uuidString, title: trip.title, destination: trip.destination,
-            start: start, end: max(start, trip.end ?? start), stops: match?.stops ?? [],
+            start: start, end: max(start, trip.end ?? start), stops: stops,
             count: 0, withoutLocation: 0, previews: [], sources: [])
     }
 
@@ -256,6 +280,7 @@ final class PastTripDiscovery: ObservableObject {
             for selection in selections {
                 try Task.checkCancellation()
                 let item = selection.item
+                if let target = item.extensionTripID, selection.tripID != target { throw DiscoveryError.missingMatch }
                 var ordered: [String] = []
                 if !selection.photos.isEmpty {
                     ordered = try await index.assets(for: item).map(\.id).filter(selection.photos.contains)
@@ -280,7 +305,8 @@ final class PastTripDiscovery: ObservableObject {
                     photos.append(ApprovedTripPhoto(id: id, displayURL: file.display, thumbnailURL: file.thumbnail))
                 }
                 let input = ApprovedTrip(id: tripID, useExisting: selection.tripID != nil, title: item.title,
-                                         destination: item.destination, start: item.start, end: item.end, photos: photos)
+                                         destination: item.destination, start: item.start, end: item.end, photos: photos,
+                                         extendsDates: item.extensionTripID != nil)
                 entries.append(.init(selection: selection, orderedPhotos: ordered, input: input))
             }
             let changes = try await repository.reviewDiscoveredTrips(entries.map(\.input), in: library)
@@ -304,7 +330,7 @@ final class PastTripDiscovery: ObservableObject {
                       self.library?.storeScope == review.library.storeScope, revision == review.revision
                 else { throw DiscoveryError.changedIndex }
                 let item = entry.selection.item
-                guard (images[item.id] ?? []) == entry.selection.photos else { throw DiscoveryError.accessChanged }
+                guard selectedPhotos(for: item.id) == entry.selection.photos else { throw DiscoveryError.accessChanged }
                 if !entry.orderedPhotos.isEmpty {
                     guard TripPhotoAccess.current.readable,
                           PHAsset.fetchAssets(withLocalIdentifiers: entry.orderedPhotos, options: nil).count == entry.orderedPhotos.count
@@ -312,8 +338,8 @@ final class PastTripDiscovery: ObservableObject {
                 }
                 let change = try await repository.saveDiscoveredTrip(entry.input, in: library, reviewed: reviewed)
                 receipts.append(change.receipt)
-                if !contributionOnly { apply(try await index.replace([item], with: [])) }
-                images[item.id] = nil
+                if !contributionOnly { apply(try await index.replace([item], with: [], acceptedTripID: entry.input.id)) }
+                imageChoices[item.id] = nil
                 selected.remove(item.id)
             }
             message = receipts.joined(separator: "\n")

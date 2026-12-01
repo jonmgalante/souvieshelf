@@ -892,6 +892,7 @@ final class PersistenceBackedAppBackend: @unchecked Sendable, BootstrapRepositor
     func reviewDiscoveredTrips(_ inputs: [ApprovedTrip], in library: ActiveLibraryContext) async throws -> [DiscoveredTripChange] {
         try await persistenceController.performBackgroundTask { context in
             var inventories: [UUID: TripPhotoInventory] = [:]
+            var dateRanges: [UUID: ClosedRange<Int>] = [:]
             var reviewed = Set<UUID>()
             return try inputs.map { input in
                 let trip = try self.discoveryTarget(input, library: library, context: context)
@@ -902,7 +903,10 @@ final class PersistenceBackedAppBackend: @unchecked Sendable, BootstrapRepositor
                     inventories[input.id] = inventory
                 }
                 let first = reviewed.insert(input.id).inserted
-                return DiscoveredTripChange(title: trip?.title ?? input.title, createdTrip: trip == nil && first, addedPhotos: count)
+                let dates = input.extendedDates(for: trip, after: dateRanges[input.id])
+                if let dates { dateRanges[input.id] = dates }
+                return DiscoveredTripChange(title: trip?.title ?? input.title, createdTrip: trip == nil && first,
+                                            addedPhotos: count, extendedDates: dates)
             }
         }
     }
@@ -935,6 +939,7 @@ final class PersistenceBackedAppBackend: @unchecked Sendable, BootstrapRepositor
             }
             let trip: Trip
             let existing = try self.discoveryTarget(input, library: libraryContext, context: context)
+            let dates = input.extendedDates(for: existing)
             if let found = existing {
                 trip = found
             } else {
@@ -943,17 +948,20 @@ final class PersistenceBackedAppBackend: @unchecked Sendable, BootstrapRepositor
                 context.assign(trip, to: store)
                 trip.id = input.id; trip.library = library; trip.createdAt = .now
                 trip.title = title; trip.destinationSummary = Self.normalizedOptionalString(input.destination)
-                trip.startCalendarDay = CivilDay.string(TripDay.date(input.start), in: CivilDay.utc)
-                trip.endCalendarDay = CivilDay.string(TripDay.date(input.end), in: CivilDay.utc)
-                trip.startDate = CivilDay.date(trip.startCalendarDay, in: CivilDay.utc)
-                trip.endDate = CivilDay.date(trip.endCalendarDay, in: CivilDay.utc)
                 trip.needsDiscoveryShareAttachment = scope == .privateLibrary
             }
             var inventory = TripPhotoInventory(input.photos.isEmpty ? nil : existing)
             let additions = try inventory.additions(from: input.photos)
             // A concurrent contribution may reduce the work. A larger change needs another review.
-            if let reviewed, additions.count > reviewed.addedPhotos || (existing == nil && !reviewed.createdTrip) {
+            if let reviewed, additions.count > reviewed.addedPhotos || (existing == nil && !reviewed.createdTrip)
+                || (dates != nil && dates != reviewed.extendedDates) {
                 throw DiscoveryError.shelfChanged
+            }
+            if let range = dates ?? (existing == nil ? input.start...input.end : nil) {
+                trip.startCalendarDay = CivilDay.string(TripDay.date(range.lowerBound), in: CivilDay.utc)
+                trip.endCalendarDay = CivilDay.string(TripDay.date(range.upperBound), in: CivilDay.utc)
+                trip.startDate = CivilDay.date(trip.startCalendarDay, in: CivilDay.utc)
+                trip.endDate = CivilDay.date(trip.endCalendarDay, in: CivilDay.utc)
             }
             for approved in additions {
                 let display = try Data(contentsOf: approved.displayURL, options: .mappedIfSafe)
@@ -970,7 +978,8 @@ final class PersistenceBackedAppBackend: @unchecked Sendable, BootstrapRepositor
                 trip.updatedAt = .now; library.updatedAt = .now
                 try context.save()
             }
-            return DiscoveredTripChange(title: trip.title ?? title, createdTrip: existing == nil, addedPhotos: additions.count)
+            return DiscoveredTripChange(title: trip.title ?? title, createdTrip: existing == nil,
+                                        addedPhotos: additions.count, extendedDates: dates)
         }
         if libraryContext.storeScope == .privateLibrary { Task { await retryPendingCaptureShares() } }
         return result
