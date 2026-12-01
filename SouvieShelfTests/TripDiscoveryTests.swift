@@ -58,6 +58,10 @@ final class TripDiscoveryTests: XCTestCase {
         XCTAssertEqual(complete.suggestions.count, 2)
         let reserved = try await reopened.reservation(for: crossing.id, existing: nil, assetIDs: ["a"])
         let again = try await reopened.reservation(for: crossing.id, existing: nil, assetIDs: ["a"])
+        let matchedID = UUID()
+        _ = try await reopened.reservation(for: crossing.id, existing: matchedID, assetIDs: ["a"])
+        let newAfterMatch = try await reopened.reservation(for: crossing.id, existing: nil, assetIDs: ["a"])
+        XCTAssertEqual(newAfterMatch.0, reserved.0)
         XCTAssertEqual(reserved.0, again.0)
         XCTAssertEqual(reserved.1, again.1)
         let retained = try await reopened.replace([crossing], with: [])
@@ -160,16 +164,35 @@ final class TripDiscoveryTests: XCTestCase {
             let bare = ApprovedTrip(
                 id: id, useExisting: false, title: "Ravello", destination: "Ravello, Italy", start: 18000,
                 end: 18002, photos: [])
-            try await backend.saveDiscoveredTrip(bare, in: library)
+            let beforeCreate = try await backend.reviewDiscoveredTrips([bare], in: library)
+            XCTAssertEqual(beforeCreate, [.init(title: "Ravello", createdTrip: true, addedPhotos: 0)])
+            let created = try await backend.saveDiscoveredTrip(bare, in: library)
+            XCTAssertEqual(created, beforeCreate.first)
             let request = Trip.fetchRequest()
             request.affectedStores = [try persistence.persistentStore(for: scope)]
             XCTAssertEqual(try persistence.viewContext.fetch(request).count, 1)
             let approved = ApprovedTrip(
                 id: id, useExisting: true, title: "Would overwrite", destination: "Other", start: 1, end: 2,
                 photos: [photo])
-            async let one: Void = backend.saveDiscoveredTrip(approved, in: library)
-            async let two: Void = backend.saveDiscoveredTrip(approved, in: library)
-            _ = try await (one, two)
+            let preview = try await backend.reviewDiscoveredTrips([approved, approved], in: library)
+            XCTAssertEqual(preview.map(\.addedPhotos), [1, 0])
+            XCTAssertEqual(preview.first?.action, "Add 1 photo to Ravello")
+            do {
+                _ = try await backend.saveDiscoveredTrip(approved, in: library, reviewed: preview[1])
+                XCTFail("A no-change confirmation must never add a new photo")
+            } catch DiscoveryError.shelfChanged { }
+            async let one = backend.saveDiscoveredTrip(approved, in: library)
+            async let two = backend.saveDiscoveredTrip(approved, in: library)
+            let receipts = try await [one, two].sorted { $0.addedPhotos > $1.addedPhotos }
+            XCTAssertEqual(receipts, preview)
+            // Another phone has a different local asset and shelf reservation for the same image.
+            let replay = ApprovedTrip(id: id, useExisting: true, title: "Earlier suggestion", destination: "Other",
+                                      start: 1, end: 2, photos: [.init(id: UUID(), displayURL: jpeg, thumbnailURL: jpeg)])
+            let duplicate = try await backend.reviewDiscoveredTrips([replay], in: library)
+            XCTAssertEqual(duplicate.first?.action, "Already in Our Library")
+            let actual = try await backend.saveDiscoveredTrip(replay, in: library)
+            XCTAssertEqual(actual, duplicate.first)
+            XCTAssertEqual(actual.receipt, "Ravello is already in Our Library.")
             let result = try await persistence.performBackgroundTask { context -> [String] in
                 let record = try XCTUnwrap(context.fetch(request).first)
                 let images = (record.contextPhotos as? Set<TripContextPhoto>) ?? []

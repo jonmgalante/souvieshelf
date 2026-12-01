@@ -244,68 +244,114 @@ final class PastTripDiscovery: ObservableObject {
             count: 0, withoutLocation: 0, previews: [], sources: [])
     }
 
-    func save(
-        _ items: [TripSuggestion], matching: [String: UUID], repository: any TripRepository,
-        contributionOnly: Bool = false
-    ) async -> Bool {
-        guard !saving, !items.isEmpty, let library, let index else { return false }
+    func prepareReview(_ selections: [DiscoverySelection], repository: any TripRepository) async throws -> PreparedTripReview {
+        guard let library, let index else { throw DiscoveryError.changedIndex }
+        let version = revision
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true,
+                                               attributes: [.protectionKey: FileProtectionType.complete])
+        do {
+            var entries: [PreparedTripReview.Entry] = []
+            var files: [String: (display: URL, thumbnail: URL)] = [:]
+            for selection in selections {
+                try Task.checkCancellation()
+                let item = selection.item
+                var ordered: [String] = []
+                if !selection.photos.isEmpty {
+                    ordered = try await index.assets(for: item).map(\.id).filter(selection.photos.contains)
+                    guard ordered.count == selection.photos.count else { throw DiscoveryError.accessChanged }
+                }
+                let (tripID, ids) = try await index.reservation(for: item.id, existing: selection.tripID, assetIDs: ordered)
+                var photos: [ApprovedTripPhoto] = []
+                for asset in ordered {
+                    guard let id = ids[asset] else { throw DiscoveryError.changedIndex }
+                    let file: (display: URL, thumbnail: URL)
+                    if let staged = files[asset] {
+                        file = staged
+                    } else {
+                        let bytes = try await PhotoTripLibrary.contribution(asset)
+                        let display = folder.appendingPathComponent(UUID().uuidString)
+                        let thumbnail = display.appendingPathExtension("thumb")
+                        try bytes.display.write(to: display)
+                        try bytes.thumbnail.write(to: thumbnail)
+                        file = (display, thumbnail)
+                        files[asset] = file
+                    }
+                    photos.append(ApprovedTripPhoto(id: id, displayURL: file.display, thumbnailURL: file.thumbnail))
+                }
+                let input = ApprovedTrip(id: tripID, useExisting: selection.tripID != nil, title: item.title,
+                                         destination: item.destination, start: item.start, end: item.end, photos: photos)
+                entries.append(.init(selection: selection, orderedPhotos: ordered, input: input))
+            }
+            let changes = try await repository.reviewDiscoveredTrips(entries.map(\.input), in: library)
+            try Task.checkCancellation()
+            guard version == revision else { throw DiscoveryError.accessChanged }
+            return PreparedTripReview(entries: entries, changes: changes, library: library, revision: version, folder: folder)
+        } catch {
+            try? FileManager.default.removeItem(at: folder)
+            throw error
+        }
+    }
+
+    func save(_ review: PreparedTripReview, repository: any TripRepository, contributionOnly: Bool) async -> Bool {
+        guard !saving, !review.entries.isEmpty, let library, let index else { return false }
         saving = true
         defer { saving = false }
-        var saved = 0
+        var receipts: [String] = []
         do {
-            for item in items {
-                let approved = Array(images[item.id] ?? []).sorted()
-                if !approved.isEmpty {
-                    let candidates = try await index.assets(for: item)
-                    guard Set(approved).isSubset(of: Set(candidates.map(\.id))) else {
-                        throw DiscoveryError.accessChanged
-                    }
-                }
-                let existing = matching[item.id]
-                let (tripID, photoIDs) = try await index.reservation(
-                    for: item.id, existing: existing, assetIDs: approved)
-                let stage = FileManager.default.temporaryDirectory.appendingPathComponent(
-                    UUID().uuidString, isDirectory: true)
-                try FileManager.default.createDirectory(
-                    at: stage, withIntermediateDirectories: true,
-                    attributes: [.protectionKey: FileProtectionType.complete])
-                defer { try? FileManager.default.removeItem(at: stage) }
-                var contributions: [ApprovedTripPhoto] = []
-                for asset in approved {
-                    let bytes = try await PhotoTripLibrary.contribution(asset)
-                    let id = photoIDs[asset]!
-                    let display = stage.appendingPathComponent(id.uuidString)
-                    let thumb = display.appendingPathExtension("thumb")
-                    try bytes.display.write(to: display)
-                    try bytes.thumbnail.write(to: thumb)
-                    contributions.append(.init(id: id, displayURL: display, thumbnailURL: thumb))
-                }
-                guard self.library?.libraryID == library.libraryID else { throw DiscoveryError.changedIndex }
-                if !approved.isEmpty {
+            for (entry, reviewed) in zip(review.entries, review.changes) {
+                guard self.library?.libraryID == review.library.libraryID,
+                      self.library?.storeScope == review.library.storeScope, revision == review.revision
+                else { throw DiscoveryError.changedIndex }
+                let item = entry.selection.item
+                guard (images[item.id] ?? []) == entry.selection.photos else { throw DiscoveryError.accessChanged }
+                if !entry.orderedPhotos.isEmpty {
                     guard TripPhotoAccess.current.readable,
-                        PHAsset.fetchAssets(withLocalIdentifiers: approved, options: nil).count
-                            == approved.count
-                    else {
-                        throw DiscoveryError.accessChanged
-                    }
+                          PHAsset.fetchAssets(withLocalIdentifiers: entry.orderedPhotos, options: nil).count == entry.orderedPhotos.count
+                    else { throw DiscoveryError.accessChanged }
                 }
-                let input = ApprovedTrip(
-                    id: tripID, useExisting: existing != nil, title: item.title,
-                    destination: item.destination, start: item.start, end: item.end, photos: contributions)
-                try await repository.saveDiscoveredTrip(input, in: library)
+                let change = try await repository.saveDiscoveredTrip(entry.input, in: library, reviewed: reviewed)
+                receipts.append(change.receipt)
                 if !contributionOnly { apply(try await index.replace([item], with: [])) }
                 images[item.id] = nil
                 selected.remove(item.id)
-                saved += 1
             }
-            message =
-                contributionOnly
-                ? "Selected photos added to this trip."
-                : "\(saved == 1 ? "Trip" : "\(saved) trips") added to Our Library."
+            message = receipts.joined(separator: "\n")
             return true
         } catch {
-            message = (saved == 0 ? "" : "\(saved) trips saved. ") + error.localizedDescription
+            message = (receipts + [error.localizedDescription]).joined(separator: "\n")
             return false
         }
     }
+}
+
+struct DiscoverySelection: Equatable {
+    let item: TripSuggestion
+    let tripID: UUID?
+    let photos: Set<String>
+    let tripRevision: Date?
+}
+
+/// Holds only the explicitly selected, sanitized images for the lifetime of the review sheet.
+final class PreparedTripReview {
+    struct Entry {
+        let selection: DiscoverySelection
+        let orderedPhotos: [String]
+        let input: ApprovedTrip
+    }
+    let entries: [Entry]
+    let changes: [DiscoveredTripChange]
+    let library: ActiveLibraryContext
+    let revision: UUID
+    private let folder: URL
+
+    init(entries: [Entry], changes: [DiscoveredTripChange], library: ActiveLibraryContext, revision: UUID, folder: URL) {
+        self.entries = entries
+        self.changes = changes
+        self.library = library
+        self.revision = revision
+        self.folder = folder
+    }
+
+    deinit { try? FileManager.default.removeItem(at: folder) }
 }

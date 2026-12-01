@@ -1,15 +1,23 @@
 import CoreData
 import SwiftUI
 
+extension Trip {
+    func galleryCoverThumbnail(souvenirCover: Data?) -> Data? {
+        if let existing = coverThumbnailData ?? coverImageData ?? souvenirCover { return existing }
+        let photos = contextPhotos as? Set<TripContextPhoto> ?? []
+        let first = photos.sorted {
+            ($0.createdAt ?? .distantPast, $0.id?.uuidString ?? "") < ($1.createdAt ?? .distantPast, $1.id?.uuidString ?? "")
+        }.first { $0.thumbnailData != nil || $0.displayImageData != nil }
+        return first?.thumbnailData ?? first?.displayImageData
+    }
+}
+
 struct TripContextPhotos: View {
-    @FetchRequest private var photos: FetchedResults<TripContextPhoto>
+    let photos: FetchedResults<TripContextPhoto>
     let find: () -> Void
     @State private var opened: TripContextPhoto?
 
-    init(
-        tripID: UUID, library: ActiveLibraryContext, persistence: PersistenceController,
-        find: @escaping () -> Void
-    ) {
+    static func request(tripID: UUID, library: ActiveLibraryContext, persistence: PersistenceController) -> NSFetchRequest<TripContextPhoto> {
         let request = TripContextPhoto.fetchRequest()
         if let store = try? persistence.persistentStore(for: library.storeScope) {
             request.affectedStores = [store]
@@ -22,8 +30,7 @@ struct TripContextPhotos: View {
         request.sortDescriptors = [
             NSSortDescriptor(key: "createdAt", ascending: true), NSSortDescriptor(key: "id", ascending: true),
         ]
-        _photos = FetchRequest(fetchRequest: request)
-        self.find = find
+        return request
     }
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {

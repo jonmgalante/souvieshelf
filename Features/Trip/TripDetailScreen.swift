@@ -9,11 +9,15 @@ struct TripDetailScreen: View {
     private let activeLibraryContext: ActiveLibraryContext
     private let dependencies: AppDependencies
     private let onOpenRoute: (AppRoute) -> Void
+    private let onSouvenirSaved: (UUID) -> Void
     private let onViewOnMap: () -> Void
 
     @FetchRequest private var trips: FetchedResults<Trip>
     @FetchRequest private var souvenirs: FetchedResults<Souvenir>
+    @FetchRequest private var contextPhotos: FetchedResults<TripContextPhoto>
     @State private var canEdit = false
+    @State private var addingToTrip: TripSelection?
+    @State private var savedSouvenirID: UUID?
     @State private var isShowingEditSheet = false
     @State private var isShowingDeleteConfirmation = false
     @State private var isDeleting = false
@@ -24,13 +28,17 @@ struct TripDetailScreen: View {
         activeLibraryContext: ActiveLibraryContext,
         dependencies: AppDependencies,
         onOpenRoute: @escaping (AppRoute) -> Void,
+        onSouvenirSaved: @escaping (UUID) -> Void,
         onViewOnMap: @escaping () -> Void
     ) {
         self.tripID = tripID
         self.activeLibraryContext = activeLibraryContext
         self.dependencies = dependencies
         self.onOpenRoute = onOpenRoute
+        self.onSouvenirSaved = onSouvenirSaved
         self.onViewOnMap = onViewOnMap
+        self._contextPhotos = FetchRequest(fetchRequest: TripContextPhotos.request(
+            tripID: tripID, library: activeLibraryContext, persistence: dependencies.persistenceController))
         self._trips = FetchRequest(
             fetchRequest: TripDetailFetchRequestFactory.trip(
                 tripID: tripID,
@@ -60,21 +68,24 @@ struct TripDetailScreen: View {
     var body: some View {
         Group {
             if let trip {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: AppSpacing.large) {
-                        TripHeader(trip: trip, cover: souvenirs.first { $0.galleryPhoto != nil },
-                                   souvenirCount: souvenirs.count, mappedCount: souvenirs.filter {
-                                       MapPresentationLogic.coordinate(latitude: $0.gotItInLatitude, longitude: $0.gotItInLongitude) != nil
-                                   }.count, onViewOnMap: onViewOnMap)
-
-                        TripContextPhotos(tripID: tripID, library: activeLibraryContext, persistence: dependencies.persistenceController) {
-                            onOpenRoute(.pastTrips(tripID))
+                ScrollViewReader { scroll in
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: AppSpacing.large) {
+                            TripHeader(
+                                trip: trip, cover: souvenirs.first { $0.galleryPhoto != nil },
+                                approvedPhoto: contextPhotos.first { $0.thumbnailData != nil || $0.displayImageData != nil },
+                                souvenirCount: souvenirs.count, mappedCount: mappedCount, canEdit: canEdit,
+                                onAdd: { addingToTrip = TripSelection(trip: trip) },
+                                onShowSouvenirs: { showSouvenirs(using: scroll) }, onViewOnMap: onViewOnMap
+                            )
+                            TripContextPhotos(photos: contextPhotos) { onOpenRoute(.pastTrips(tripID)) }
+                            TripSouvenirList(souvenirs: Array(souvenirs)) { id in
+                                onOpenRoute(.tripSouvenir(tripID: tripID, souvenirID: id))
+                            }
+                            .id("trip.souvenirs")
                         }
-                        TripSouvenirList(souvenirs: Array(souvenirs)) { id in
-                            onOpenRoute(.tripSouvenir(tripID: tripID, souvenirID: id))
-                        }
+                        .padding(AppSpacing.large)
                     }
-                    .padding(AppSpacing.large)
                 }
             } else {
                 ScrollView {
@@ -117,6 +128,18 @@ struct TripDetailScreen: View {
                 libraryContext: activeLibraryContext
             )
         }
+        .sheet(item: $addingToTrip, onDismiss: {
+            if let id = savedSouvenirID {
+                savedSouvenirID = nil
+                onSouvenirSaved(id)
+            }
+        }) { selection in
+            AddSouvenirSheet(activeLibraryContext: activeLibraryContext, dependencies: dependencies,
+                             initialTrip: selection) { id in
+                savedSouvenirID = id
+                addingToTrip = nil
+            }
+        }
         .sheet(isPresented: $isShowingEditSheet) {
             if let snapshot = tripSnapshot {
                 EditTripSheet(
@@ -147,6 +170,18 @@ struct TripDetailScreen: View {
             }
         } message: {
             Text(errorMessage ?? "")
+        }
+    }
+
+    private var mappedCount: Int {
+        souvenirs.filter { MapPresentationLogic.coordinate(latitude: $0.gotItInLatitude, longitude: $0.gotItInLongitude) != nil }.count
+    }
+
+    private func showSouvenirs(using scroll: ScrollViewProxy) {
+        if souvenirs.count == 1, let id = souvenirs.first?.id {
+            onOpenRoute(.tripSouvenir(tripID: tripID, souvenirID: id))
+        } else {
+            scroll.scrollTo("trip.souvenirs", anchor: .top)
         }
     }
 
@@ -547,24 +582,39 @@ enum TripDetailFetchRequestFactory {
 private struct TripHeader: View {
     @ObservedObject var trip: Trip
     let cover: Souvenir?
+    let approvedPhoto: TripContextPhoto?
     let souvenirCount: Int
     let mappedCount: Int
+    let canEdit: Bool
+    let onAdd: () -> Void
+    let onShowSouvenirs: () -> Void
     let onViewOnMap: () -> Void
     @Environment(\.dynamicTypeSize) private var typeSize
 
     private var title: String { TripPresentationLogic.displayTitle(from: trip.title) }
 
+    private var coverImage: UIImage? {
+        let approved = cover == nil ? approvedPhoto : nil
+        let bytes = trip.coverImageData ?? trip.coverThumbnailData ?? approved?.displayImageData ?? approved?.thumbnailData
+        return bytes.flatMap { GalleryPhoto.downsample($0, maxPixels: 720) }
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
-            if let cover, let photo = cover.galleryPhoto {
+            let image = coverImage
+            if image != nil || cover?.galleryPhoto != nil {
                 let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 14))
                                                         : AnyLayout(HStackLayout(spacing: 18))
                 layout {
                     GalleryTheme.surface
                         .aspectRatio(typeSize.isAccessibilitySize ? 1.6 : 0.95, contentMode: .fit)
-                        .overlay { GalleryPhoto(photo: photo, featured: true) }
+                        .overlay {
+                            if let image { Image(uiImage: image).resizable().scaledToFill() }
+                            else if let photo = cover?.galleryPhoto { GalleryPhoto(photo: photo, featured: true) }
+                        }
                         .clipShape(RoundedRectangle(cornerRadius: 12))
-                        .accessibilityLabel("Trip cover, \(cover.tripDisplayTitle)")
+                        .allowsHitTesting(false)
+                        .accessibilityLabel("Trip cover, \(title)")
                     heading.frame(maxWidth: .infinity, alignment: .leading)
                 }
             } else {
@@ -578,25 +628,37 @@ private struct TripHeader: View {
                 }
             }
 
-            Button(action: onViewOnMap) {
-                HStack {
-                    Label("View on Map", systemImage: "map").font(.subheadline.weight(.semibold))
-                    Spacer()
-                    if souvenirCount > 0 {
-                        Text("\(mappedCount) of \(souvenirCount) mapped")
-                            .font(.footnote).foregroundStyle(GalleryTheme.secondary)
-                    }
-                    Image(systemName: "chevron.right").font(.caption.weight(.semibold))
+            if mappedCount > 0 {
+                actionRow("View on Map", icon: "map", detail: "\(mappedCount) of \(souvenirCount) mapped", action: onViewOnMap)
+                    .accessibilityLabel("View \(title) on Map")
+                    .accessibilityValue("\(mappedCount) of \(souvenirCount) souvenirs mapped")
+            } else if souvenirCount == 0 && canEdit {
+                actionRow("Add the first souvenir", icon: "plus", action: onAdd)
+                    .accessibilityIdentifier("trip.addFirstSouvenir")
+            } else if souvenirCount > 0 {
+                VStack(alignment: .leading, spacing: 6) {
+                    actionRow(souvenirCount == 1 ? "View souvenir" : "View souvenirs", icon: "books.vertical", action: onShowSouvenirs)
+                    Text("A souvenir appears on the map when it has a “Got it in” place.")
+                        .font(.footnote).foregroundStyle(GalleryTheme.secondary)
                 }
-                .foregroundStyle(GalleryTheme.accent)
-                .padding(.horizontal, 14).frame(minHeight: 46)
-                .background(GalleryTheme.surface, in: RoundedRectangle(cornerRadius: 10))
-                .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel("View \(title) on Map")
-            .accessibilityValue(souvenirCount > 0 ? "\(mappedCount) of \(souvenirCount) souvenirs mapped" : "No souvenirs")
         }
+    }
+
+    private func actionRow(_ label: String, icon: String, detail: String? = nil, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack {
+                Label(label, systemImage: icon).font(.subheadline.weight(.semibold))
+                Spacer()
+                if let detail { Text(detail).font(.footnote).foregroundStyle(GalleryTheme.secondary) }
+                Image(systemName: "chevron.right").font(.caption.weight(.semibold))
+            }
+            .foregroundStyle(GalleryTheme.accent)
+            .padding(.horizontal, 14).padding(.vertical, 8).frame(minHeight: 46)
+            .background(GalleryTheme.surface, in: RoundedRectangle(cornerRadius: 10))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 
     private var heading: some View {
@@ -631,7 +693,7 @@ private struct TripSouvenirList: View {
             .padding(.bottom, 8)
             Divider()
             if souvenirs.isEmpty {
-                Text("Souvenirs you add to this trip will appear here.")
+                Text("Add a photo of something you brought home. Set its “Got it in” place to see it on the map.")
                     .font(.body).foregroundStyle(GalleryTheme.secondary)
                     .padding(.vertical, 20)
             }

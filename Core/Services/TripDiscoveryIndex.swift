@@ -234,7 +234,8 @@ actor TripDiscoveryIndex {
         try directories()
         var book = journal ?? DiscoveryDecisions()
         let id = existing ?? book.tripIDs[item] ?? UUID()
-        book.tripIDs[item] = id
+        // Previewing a match must preserve the independent reservation for “A new trip”.
+        if existing == nil { book.tripIDs[item] = id }
         var photos: [String: UUID] = [:]
         for asset in assetIDs {
             let digest = Data(SHA256.hash(data: Data((id.uuidString + "/" + asset).utf8))).base64EncodedString()

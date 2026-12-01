@@ -26,16 +26,34 @@ final class OnePhotoCaptureTests: XCTestCase {
         return CameraCapture(image: image, metadata: metadata)
     }
 
-    private func makeShelf(importer: (any PhotoImporting)? = nil) async throws -> (AddSouvenirViewModel, PersistenceController, DeferredPlaceLookup) {
+    private func makeShelf(importer: (any PhotoImporting)? = nil, initialTrip: TripSelection? = nil) async throws -> (AddSouvenirViewModel, PersistenceController, DeferredPlaceLookup) {
         let persistence = try PersistenceController.inMemory()
         let repository = PersistenceBackedAppBackend(persistenceController: persistence,
                                                     iCloudStatusProvider: FixedICloudStatusProvider(fixedStatus: .unavailable))
         let library = try await repository.createLibrary(title: "Our Library")
+        if let initialTrip {
+            _ = try await repository.createTrip(.init(libraryContext: library, id: initialTrip.id, title: initialTrip.title))
+        }
         let lookup = DeferredPlaceLookup()
         let model = AddSouvenirViewModel(activeLibraryContext: library, souvenirRepository: repository,
                                         permissionCoordinator: PreviewPermissionCoordinator(), photoImporter: importer ?? LivePhotoImportService(),
-                                        locationSuggester: lookup)
+                                        locationSuggester: lookup, initialTrip: initialTrip)
         return (model, persistence, lookup)
+    }
+
+    func testFirstSouvenirUsesItsStartingTripWithoutInferringAnAcquisitionPlace() async throws {
+        let selection = TripSelection(id: UUID(), title: "Naples & Ravello", subtitle: nil)
+        let (model, persistence, _) = try await makeShelf(initialTrip: selection)
+        await model.importCameraCapture(capture(location: newYork))
+        XCTAssertEqual(model.selectedTrip, selection)
+        let saved = await model.save()
+        XCTAssertNotNil(saved)
+        try await persistence.performBackgroundTask { context in
+            let souvenir = try XCTUnwrap(context.fetch(Souvenir.fetchRequest()).first)
+            XCTAssertEqual(souvenir.trip?.id, selection.id)
+            XCTAssertNil(souvenir.gotItInName)
+            XCTAssertNil(souvenir.acquiredDate)
+        }
     }
 
     func testQuickSaveDuringLookupStoresNewYorkOnlyOnPhotoAndCreatesOneObject() async throws {

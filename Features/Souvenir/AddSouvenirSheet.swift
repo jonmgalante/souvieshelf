@@ -18,12 +18,15 @@ struct AddSouvenirSheet: View {
     private let permissionCoordinator: any PermissionCoordinating
     private let locationSuggester: any LocationSuggesting
     private let onSaved: (UUID) -> Void
+    private let openedFromTrip: Bool
 
     init(
         activeLibraryContext: ActiveLibraryContext,
         dependencies: AppDependencies,
+        initialTrip: TripSelection? = nil,
         onSaved: @escaping (UUID) -> Void
     ) {
+        self.openedFromTrip = initialTrip != nil
         self.persistenceController = dependencies.persistenceController
         self.tripRepository = dependencies.tripRepository
         self.permissionCoordinator = dependencies.permissionCoordinator
@@ -35,7 +38,8 @@ struct AddSouvenirSheet: View {
                 souvenirRepository: dependencies.souvenirRepository,
                 permissionCoordinator: dependencies.permissionCoordinator,
                 photoImporter: dependencies.photoImporter,
-                locationSuggester: dependencies.locationSuggester
+                locationSuggester: dependencies.locationSuggester,
+                initialTrip: initialTrip
             )
         )
     }
@@ -158,6 +162,11 @@ struct AddSouvenirSheet: View {
     private var sourceChoiceContent: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: AppSpacing.large) {
+                if let trip = viewModel.selectedTrip {
+                    Label(trip.title, systemImage: "suitcase")
+                        .font(.subheadline.weight(.semibold)).foregroundStyle(GalleryTheme.secondary)
+                        .accessibilityLabel("Trip, \(trip.title)")
+                }
                 VStack(alignment: .leading, spacing: AppSpacing.small) {
                     Text("Start with a photo")
                         .font(.largeTitle.weight(.semibold))
@@ -238,15 +247,12 @@ struct AddSouvenirSheet: View {
             }
 
             Section {
+                if openedFromTrip { tripPickerButton }
                 DisclosureGroup("Add souvenir details", isExpanded: $showsDetails) {
                     TextField("Title", text: $viewModel.title)
                     TextField("Story", text: $viewModel.story, axis: .vertical)
                         .lineLimit(1...5)
-                    Button {
-                        isShowingTripPicker = true
-                    } label: {
-                        FormValueRow(label: "Trip", value: viewModel.selectedTrip?.title, placeholder: "Optional")
-                    }
+                    if !openedFromTrip { tripPickerButton }
                     Button {
                         activePlaceField = .gotItIn
                     } label: {
@@ -283,6 +289,12 @@ struct AddSouvenirSheet: View {
             get: { viewModel.acquiredDate ?? .now },
             set: { viewModel.acquiredDate = $0 }
         )
+    }
+
+    private var tripPickerButton: some View {
+        Button { isShowingTripPicker = true } label: {
+            FormValueRow(label: "Trip", value: viewModel.selectedTrip?.title, placeholder: "Optional")
+        }
     }
 
     private func saveAndDismissIfNeeded() async {
@@ -758,13 +770,15 @@ final class AddSouvenirViewModel: ObservableObject {
         souvenirRepository: any SouvenirRepository,
         permissionCoordinator: any PermissionCoordinating,
         photoImporter: any PhotoImporting,
-        locationSuggester: any LocationSuggesting
+        locationSuggester: any LocationSuggesting,
+        initialTrip: TripSelection? = nil
     ) {
         self.activeLibraryContext = activeLibraryContext
         self.souvenirRepository = souvenirRepository
         self.permissionCoordinator = permissionCoordinator
         self.photoImporter = photoImporter
         self.locationSuggester = locationSuggester
+        self.selectedTrip = initialTrip
     }
 
     var isCameraAvailable: Bool {
@@ -1094,13 +1108,10 @@ struct TripSelection: Identifiable, Equatable, Sendable {
     }
 
     init?(trip: Trip) {
-        guard let id = trip.id,
-              let title = TripPresentationLogic.normalizedText(trip.title) else {
-            return nil
-        }
+        guard let id = trip.id else { return nil }
 
         self.id = id
-        self.title = title
+        self.title = TripPresentationLogic.displayTitle(from: trip.title)
         self.subtitle = Self.subtitle(
             startDate: trip.startDate,
             endDate: trip.endDate,
