@@ -83,6 +83,8 @@ protocol SouvenirRepository: Sendable {
 }
 
 protocol TripRepository: Sendable {
+    func saveDiscoveredTrip(_ input: ApprovedTrip, in library: ActiveLibraryContext) async throws
+
     @discardableResult
     func createTrip(_ input: CreateTripInput) async throws -> UUID
 

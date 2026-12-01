@@ -3,6 +3,7 @@ import SwiftUI
 struct AppShell: View {
     @EnvironmentObject private var environment: AppEnvironment
     @ObservedObject var store: AppStore
+    @Environment(\.scenePhase) private var scenePhase
     @State private var pendingSavedID: UUID?
     @State private var recentSave: UUID?
 
@@ -34,6 +35,10 @@ struct AppShell: View {
                 destination(for: route)
             }
         }
+        .task(id: store.activeLibraryContext?.libraryID) {
+            if let library = store.activeLibraryContext { environment.discovery.bind(library) }
+        }
+        .onChange(of: scenePhase) { _, phase in environment.discovery.scene(phase) }
         .appScreenBackground()
         .appNavigationChrome()
         .sheet(isPresented: $store.isShowingAddSheet, onDismiss: openSavedSouvenir) {
@@ -178,6 +183,11 @@ struct AppShell: View {
             }
         case .settings:
             SettingsScreen(store: store)
+        case .pastTrips(let target):
+            if let library = store.activeLibraryContext {
+                TripDiscoveryScreen(discovery: environment.discovery, library: library, dependencies: environment.dependencies,
+                                    targetID: target, onAdd: store.presentAddSheet)
+            } else { RouteUnavailableScreen(route: route) }
         case .recentlyDeleted:
             if let activeLibraryContext = store.activeLibraryContext {
                 RecentlyDeletedScreen(

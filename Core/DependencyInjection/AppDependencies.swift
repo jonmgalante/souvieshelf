@@ -30,12 +30,15 @@ struct AppDependencies {
 
         do {
             let persistenceController = try PersistenceController.live()
-            let repositoryBackend = PersistenceBackedAppBackend(
-                persistenceController: persistenceController,
-                iCloudStatusProvider: CloudKitICloudStatusProvider(
-                    containerIdentifier: persistenceController.configuration.cloudKitContainerIdentifier
-                )
+            #if DEBUG && targetEnvironment(simulator) && SOUVIESHELF_LOCAL_REHEARSAL
+            let account: any ICloudStatusProviding = FixedICloudStatusProvider(fixedStatus: .available)
+            #else
+            let account: any ICloudStatusProviding = CloudKitICloudStatusProvider(
+                containerIdentifier: persistenceController.configuration.cloudKitContainerIdentifier
             )
+            #endif
+            let repositoryBackend = PersistenceBackedAppBackend(persistenceController: persistenceController,
+                                                               iCloudStatusProvider: account)
 
             return makeDependencies(
                 persistenceController: persistenceController,
@@ -103,6 +106,7 @@ struct AppDependencies {
 @MainActor
 final class AppEnvironment: ObservableObject {
     let dependencies: AppDependencies
+    let discovery = PastTripDiscovery()
     let appStore: AppStore
 
     init(dependencies: AppDependencies) {

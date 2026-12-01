@@ -48,6 +48,24 @@ final class AppStoreTests: XCTestCase {
         await store.retryLaunch()
         XCTAssertEqual(store.phase, .ready)
         XCTAssertEqual(store.activeLibraryContext?.storeScope, .sharedLibrary)
+        XCTAssertTrue(store.offersPastTrips)
+        store.finishDiscoveryOffer()
+        await store.waitForAcceptedLibrary()
+        XCTAssertFalse(store.offersPastTrips)
+    }
+
+    func testDiscoveryOfferSurvivesRelaunchWhileWaitingForSharedRoot() async throws {
+        let dependencies = AppDependencies.preview(scenario: .pairing)
+        let first = AppStore(dependencies: dependencies)
+        await first.waitForAcceptedLibrary()
+        try dependencies.persistenceController.seedLibrary(title: "Our Library", scope: .sharedLibrary)
+        let reopened = AppStore(dependencies: dependencies)
+        await reopened.launchIfNeeded()
+        XCTAssertTrue(reopened.offersPastTrips)
+        reopened.finishDiscoveryOffer()
+        let afterSkip = AppStore(dependencies: dependencies)
+        await afterSkip.launchIfNeeded()
+        XCTAssertFalse(afterSkip.offersPastTrips)
     }
 
     func testCreateOurLibraryShowsICloudRequiredWhenICloudIsUnavailable() async {
@@ -71,6 +89,8 @@ final class AppStoreTests: XCTestCase {
         XCTAssertEqual(store.activeLibraryContext?.partnerConnectionState, PartnerConnectionState.none)
         XCTAssertEqual(store.activeLibraryContext?.storeScope, .privateLibrary)
         XCTAssertTrue(store.activeLibraryContext?.isOwner == true)
+        XCTAssertTrue(store.offersPastTrips)
+        store.finishDiscoveryOffer()
     }
 
     func testApplyShareSummaryUpdatesActiveLibraryContext() async {

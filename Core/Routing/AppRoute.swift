@@ -5,6 +5,7 @@ enum AppRoute: Hashable, Sendable {
     case trip(UUID)
     case tripSouvenir(tripID: UUID, souvenirID: UUID)
     case tripMap(UUID)
+    case pastTrips(UUID?)
     case place(PlaceKey)
     case settings
     case recentlyDeleted
@@ -15,6 +16,7 @@ enum AppRoute: Hashable, Sendable {
             "Souvenir"
         case .trip:
             "Trip"
+        case .pastTrips: "Past trips"
         case .tripMap:
             "Trip map"
         case .place(let placeKey):
@@ -32,6 +34,7 @@ enum AppRoute: Hashable, Sendable {
             "shippingbox.fill"
         case .trip:
             "suitcase.rolling.fill"
+        case .pastTrips: "calendar"
         case .tripMap:
             "map"
         case .place:

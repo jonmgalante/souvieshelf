@@ -13,6 +13,13 @@ struct LibraryScreen: View {
                     library: library,
                     persistence: environment.dependencies.persistenceController,
                     shareAcceptanceStartedAt: store.shareAcceptanceStartedAt,
+                    offerDiscovery: store.offersPastTrips,
+                    onFind: {
+                        store.finishDiscoveryOffer()
+                        store.open(.pastTrips(nil))
+                        Task { await environment.discovery.begin(library) }
+                    },
+                    onLater: store.finishDiscoveryOffer,
                     onAdd: store.presentAddSheet,
                     onOpen: store.open
                 )
@@ -33,6 +40,9 @@ private struct LibraryHomeContent: View {
     let library: ActiveLibraryContext
     let persistence: PersistenceController
     let shareAcceptanceStartedAt: Date?
+    let offerDiscovery: Bool
+    let onFind: () -> Void
+    let onLater: () -> Void
     let onAdd: () -> Void
     let onOpen: (AppRoute) -> Void
     @FetchRequest private var souvenirs: FetchedResults<Souvenir>
@@ -49,10 +59,12 @@ private struct LibraryHomeContent: View {
     @State private var importRevision = 0
 
     init(library: ActiveLibraryContext, persistence: PersistenceController, shareAcceptanceStartedAt: Date?,
+         offerDiscovery: Bool, onFind: @escaping () -> Void, onLater: @escaping () -> Void,
          onAdd: @escaping () -> Void, onOpen: @escaping (AppRoute) -> Void) {
         self.library = library
         self.persistence = persistence
         self.shareAcceptanceStartedAt = shareAcceptanceStartedAt
+        self.offerDiscovery = offerDiscovery; self.onFind = onFind; self.onLater = onLater
         self.onAdd = onAdd
         self.onOpen = onOpen
         _souvenirs = FetchRequest(fetchRequest: LibraryFetchRequestFactory.souvenirs(for: library, persistenceController: persistence))
@@ -74,12 +86,16 @@ private struct LibraryHomeContent: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 header
+                if offerDiscovery { DiscoveryInvitation(find: onFind, later: onLater) }
                 switch state {
                 case .loading:
                     ProgressView("Syncing your shared library…")
                         .frame(maxWidth: .infinity).padding(.vertical, 88)
                 case .empty:
-                    GalleryEmptyShelf(onAdd: onAdd)
+                    if !offerDiscovery {
+                        GalleryEmptyShelf(onAdd: onAdd)
+                        discoveryLink
+                    }
                 case .populated:
                     browsingControls
                     if searchPresented { searchField }
@@ -140,7 +156,7 @@ private struct LibraryHomeContent: View {
 
     private var headerActions: some View {
         HStack(spacing: 8) {
-            if state == .populated { GalleryAddButton(title: "Add", action: onAdd) }
+            if state == .populated || offerDiscovery { GalleryAddButton(title: "Add", action: onAdd) }
             Button { onOpen(.settings) } label: {
                 Image(systemName: "gearshape").font(.title3)
                     .frame(minWidth: 44, minHeight: 44)
@@ -278,7 +294,13 @@ private struct LibraryHomeContent: View {
         .accessibilityIdentifier(featured ? "gallery.featured" : "gallery.tile")
     }
 
+    private var discoveryLink: some View {
+        Button("Find my past trips", systemImage: "calendar.badge.clock", action: { onOpen(.pastTrips(nil)) })
+            .font(.headline).frame(minHeight: 48).accessibilityIdentifier("library.discoverTrips")
+    }
+
     @ViewBuilder private var tripList: some View {
+        discoveryLink
         let visible = trips.filter { trip in query.map { trip.matchesLibrarySearch(query: $0) } ?? true }
         if visible.isEmpty {
             GalleryNotice(query == nil ? "No trips yet" : "No matching trips",
@@ -1501,7 +1523,7 @@ private struct LibraryTripMetrics {
     static let empty = LibraryTripMetrics(souvenirCount: 0, coverThumbnailData: nil)
 }
 
-private enum LibraryFetchRequestFactory {
+enum LibraryFetchRequestFactory {
     static func souvenirs(
         for activeLibraryContext: ActiveLibraryContext,
         persistenceController: PersistenceController
@@ -1699,8 +1721,8 @@ private extension Trip {
 
     var dateRangeSummary: String? {
         TripPresentationLogic.dateRangeSummary(
-            startDate: startDate,
-            endDate: endDate
+            startDate: localStartDate,
+            endDate: localEndDate
         )
     }
 

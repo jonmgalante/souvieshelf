@@ -92,6 +92,7 @@ enum SharingRepositoryError: LocalizedError {
 
 final class PersistenceBackedAppBackend: @unchecked Sendable, BootstrapRepository, LibraryRepository, SharingRepository, SouvenirRepository, TripRepository, DeletedRepository, MapRepository {
     private let persistenceController: PersistenceController
+    private let discoveryWriter: NSManagedObjectContext
     @MainActor private var retryingCaptureShares = false
     @MainActor private var retryCaptureSharesAgain = false
     private let iCloudStatusProvider: any ICloudStatusProviding
@@ -106,6 +107,9 @@ final class PersistenceBackedAppBackend: @unchecked Sendable, BootstrapRepositor
     ) {
         self.persistenceController = persistenceController
         self.iCloudStatusProvider = iCloudStatusProvider
+        discoveryWriter = persistenceController.container.newBackgroundContext()
+        discoveryWriter.name = "SouvieShelf.ApprovedTrips"
+        discoveryWriter.mergePolicy = NSMergeByPropertyObjectTrumpMergePolicy
     }
 
     func iCloudStatus() async -> ICloudStatus {
@@ -546,6 +550,13 @@ final class PersistenceBackedAppBackend: @unchecked Sendable, BootstrapRepositor
                 guard let library = try await fetchPreferredLibrarySnapshot(in: .privateLibrary),
                       let share = try await fetchExistingLibraryShare(libraryID: library.libraryID, scope: .privateLibrary)
                 else { continue }
+                do {
+                    try await attachPendingDiscovery(in: library.libraryID) { ids in
+                        try await self.attachOwnerObjects(ids, to: share, libraryID: library.libraryID)
+                    }
+                } catch {
+                    logger.error("Will retry attaching locally saved trips: \(error.localizedDescription, privacy: .public)")
+                }
                 try await attachPendingCaptures(in: library.libraryID) { ids in
                     try await self.attachOwnerObjects(ids, to: share, libraryID: library.libraryID)
                 }
@@ -823,8 +834,7 @@ final class PersistenceBackedAppBackend: @unchecked Sendable, BootstrapRepositor
                     trip.id = input.id
                     trip.title = title
                     trip.destinationSummary = Self.normalizedOptionalString(input.destinationSummary)
-                    trip.startDate = input.startDate
-                    trip.endDate = input.endDate
+                    trip.setTripDates(start: input.startDate, end: input.endDate)
                     trip.createdAt = now
                     trip.updatedAt = now
                     trip.library = library
@@ -854,6 +864,88 @@ final class PersistenceBackedAppBackend: @unchecked Sendable, BootstrapRepositor
             "Created trip \(input.id.uuidString, privacy: .public) in the \(activeLibraryContext.storeScope.logLabel, privacy: .public) library."
         )
         return input.id
+    }
+
+    // The private discovery index never reaches this transaction. It receives approved
+    // display fields, random shelf IDs, and freshly rendered images only.
+    func saveDiscoveredTrip(_ input: ApprovedTrip, in libraryContext: ActiveLibraryContext) async throws {
+        guard let title = Self.normalizedOptionalString(input.title), input.start <= input.end else {
+            throw DiscoveryError.invalidDates
+        }
+        let context = discoveryWriter
+        try await context.perform {
+            defer { context.reset() }
+            let scope = libraryContext.storeScope, libraryID = libraryContext.libraryID
+            let store = try self.persistenceController.persistentStore(for: scope)
+            guard let library = try self.fetchLibrary(libraryID: libraryID, scope: scope, in: context) else {
+                throw SharingRepositoryError.missingLibrary(id: libraryID, scope: scope)
+            }
+            guard try self.currentUserCanWrite(library: library, scope: scope) else {
+                throw SharingRepositoryError.editPermissionDenied(scope: scope)
+            }
+            let trip: Trip
+            if let found = try self.fetchTrip(tripID: input.id, libraryID: libraryID, scope: scope,
+                                              includeSoftDeleted: true, in: context) {
+                guard found.deletedAt == nil else { throw DiscoveryError.missingMatch }
+                trip = found
+            } else {
+                guard !input.useExisting else { throw DiscoveryError.missingMatch }
+                guard let entity = NSEntityDescription.entity(forEntityName: "Trip", in: context) else { throw SharingRepositoryError.missingEntity(name: "Trip") }
+                trip = Trip(entity: entity, insertInto: context)
+                context.assign(trip, to: store)
+                trip.id = input.id; trip.library = library; trip.createdAt = .now
+                trip.title = title; trip.destinationSummary = Self.normalizedOptionalString(input.destination)
+                trip.startCalendarDay = CivilDay.string(TripDay.date(input.start), in: CivilDay.utc)
+                trip.endCalendarDay = CivilDay.string(TripDay.date(input.end), in: CivilDay.utc)
+                trip.startDate = CivilDay.date(trip.startCalendarDay, in: CivilDay.utc)
+                trip.endDate = CivilDay.date(trip.endCalendarDay, in: CivilDay.utc)
+                trip.needsDiscoveryShareAttachment = scope == .privateLibrary
+            }
+            var current = (trip.contextPhotos as? Set<TripContextPhoto>) ?? []
+            for approved in input.photos {
+                if current.contains(where: { $0.id == approved.id }) { continue }
+                let display = try Data(contentsOf: approved.displayURL, options: .mappedIfSafe)
+                let thumbnail = try Data(contentsOf: approved.thumbnailURL, options: .mappedIfSafe)
+                guard !display.isEmpty, !thumbnail.isEmpty else { throw DiscoveryError.unavailablePhoto }
+                if current.contains(where: { $0.displayImageData == display }) { continue }
+                guard let entity = NSEntityDescription.entity(forEntityName: "TripContextPhoto", in: context) else { throw SharingRepositoryError.missingEntity(name: "TripContextPhoto") }
+                let photo = TripContextPhoto(entity: entity, insertInto: context)
+                context.assign(photo, to: store)
+                photo.id = approved.id; photo.createdAt = .now; photo.trip = trip
+                photo.displayImageData = display; photo.thumbnailData = thumbnail
+                photo.needsDiscoveryShareAttachment = scope == .privateLibrary
+                current.insert(photo)
+            }
+            if context.hasChanges {
+                trip.updatedAt = .now; library.updatedAt = .now
+                try context.save()
+            }
+        }
+        if libraryContext.storeScope == .privateLibrary { Task { await retryPendingCaptureShares() } }
+    }
+
+    func attachPendingDiscovery(in libraryID: UUID, using attach: ([NSManagedObjectID]) async throws -> Void) async throws {
+        let ids = try await persistenceController.performBackgroundTask { context in
+            let store = try self.persistenceController.persistentStore(for: .privateLibrary)
+            let trips = Trip.fetchRequest()
+            trips.affectedStores = [store]
+            trips.predicate = NSPredicate(format: "library.id == %@ AND needsDiscoveryShareAttachment == YES", libraryID as CVarArg)
+            let photos = TripContextPhoto.fetchRequest()
+            photos.affectedStores = [store]
+            photos.predicate = NSPredicate(format: "trip.library.id == %@ AND needsDiscoveryShareAttachment == YES", libraryID as CVarArg)
+            return try context.fetch(trips).map(\.objectID) + context.fetch(photos).map(\.objectID)
+        }
+        for start in stride(from: 0, to: ids.count, by: 100) {
+            let batch = Array(ids[start..<min(ids.count, start + 100)])
+            try await attach(batch)
+            try await persistenceController.performBackgroundTask { context in
+                for id in batch {
+                    let object = try context.existingObject(with: id)
+                    object.setValue(false, forKey: "needsDiscoveryShareAttachment")
+                }
+                try context.save()
+            }
+        }
     }
 
     func canEditTrip(
@@ -935,8 +1027,7 @@ final class PersistenceBackedAppBackend: @unchecked Sendable, BootstrapRepositor
 
             trip.title = normalizedTitle
             trip.destinationSummary = Self.normalizedOptionalString(input.destinationSummary)
-            trip.startDate = input.startDate
-            trip.endDate = input.endDate
+            trip.setTripDates(start: input.startDate, end: input.endDate)
             trip.updatedAt = now
             library.updatedAt = now
 

@@ -67,6 +67,9 @@ struct TripDetailScreen: View {
                                        MapPresentationLogic.coordinate(latitude: $0.gotItInLatitude, longitude: $0.gotItInLongitude) != nil
                                    }.count, onViewOnMap: onViewOnMap)
 
+                        TripContextPhotos(tripID: tripID, library: activeLibraryContext, persistence: dependencies.persistenceController) {
+                            onOpenRoute(.pastTrips(tripID))
+                        }
                         TripSouvenirList(souvenirs: Array(souvenirs)) { id in
                             onOpenRoute(.tripSouvenir(tripID: tripID, souvenirID: id))
                         }
@@ -390,8 +393,8 @@ struct TripEditSnapshot: Equatable, Sendable {
         self.tripID = tripID
         self.title = TripPresentationLogic.normalizedText(trip.title) ?? ""
         self.destinationSummary = TripPresentationLogic.destinationSummary(from: trip.destinationSummary) ?? ""
-        self.startDate = trip.startDate
-        self.endDate = trip.endDate
+        self.startDate = trip.localStartDate
+        self.endDate = trip.localEndDate
     }
 }
 
@@ -604,7 +607,7 @@ private struct TripHeader: View {
             if let destination = TripPresentationLogic.destinationSummary(from: trip.destinationSummary) {
                 Text(destination).font(.subheadline)
             }
-            if let dates = TripPresentationLogic.dateRangeSummary(startDate: trip.startDate, endDate: trip.endDate) {
+            if let dates = TripPresentationLogic.dateRangeSummary(startDate: trip.localStartDate, endDate: trip.localEndDate) {
                 Text(dates).font(.footnote).foregroundStyle(GalleryTheme.secondary)
             }
         }
