@@ -1,9 +1,41 @@
 import CoreData
+import ImageIO
+import UIKit
+import UniformTypeIdentifiers
 import XCTest
 
 @testable import SouvieShelf
 
 final class TripDiscoveryTests: XCTestCase {
+    @MainActor func testSharedTripPhotoLabelsUsePositionsAndExistingCaptions() throws {
+        let persistence = try PersistenceController.inMemory()
+        let entity = try XCTUnwrap(persistence.container.managedObjectModel.entitiesByName["TripContextPhoto"])
+        let first = TripContextPhoto(entity: entity, insertInto: nil)
+        let second = TripContextPhoto(entity: entity, insertInto: nil)
+        let image = UIGraphicsImageRenderer(size: CGSize(width: 2, height: 2)).image { renderer in
+            renderer.fill(CGRect(x: 0, y: 0, width: 2, height: 2))
+        }
+        let pixels = try XCTUnwrap(image.cgImage)
+        func jpeg(_ properties: [CFString: Any]) throws -> Data {
+            let data = NSMutableData()
+            let destination = try XCTUnwrap(CGImageDestinationCreateWithData(data, UTType.jpeg.identifier as CFString, 1, nil))
+            CGImageDestinationAddImage(destination, pixels, properties as CFDictionary)
+            XCTAssertTrue(CGImageDestinationFinalize(destination))
+            return data as Data
+        }
+
+        first.displayImageData = try jpeg([kCGImagePropertyTIFFDictionary: [kCGImagePropertyTIFFArtist: "Photographer"]])
+        second.displayImageData = try jpeg([:])
+        XCTAssertEqual(first.tripPhotoLabel(position: 1, total: 2), "Trip photo 1 of 2")
+        XCTAssertEqual(second.tripPhotoLabel(position: 2, total: 2), "Trip photo 2 of 2")
+
+        first.displayImageData = try jpeg([kCGImagePropertyIPTCDictionary: [kCGImagePropertyIPTCCaptionAbstract: "  Our first ferry  "]])
+        XCTAssertEqual(first.tripPhotoLabel(position: 1, total: 2), "Trip photo 1 of 2, Our first ferry")
+        second.displayImageData = try jpeg([kCGImagePropertyIPTCDictionary: [kCGImagePropertyIPTCCaptionAbstract: "  "]])
+        second.thumbnailData = try jpeg([kCGImagePropertyTIFFDictionary: [kCGImagePropertyTIFFImageDescription: "The lemon plate"]])
+        XCTAssertEqual(second.tripPhotoLabel(position: 2, total: 3), "Trip photo 2 of 3, The lemon plate")
+    }
+
     func testBuiltAppUsesExplicitLimitedPhotoManagement() {
         XCTAssertEqual(
             Bundle.main.object(forInfoDictionaryKey: "PHPhotoLibraryPreventAutomaticLimitedAccessAlert")
@@ -38,6 +70,193 @@ final class TripDiscoveryTests: XCTestCase {
     private var later: [DiscoveryAsset] {
         [asset("e", "2021-06-11T09:00:00Z", ravello), asset("f", "2021-06-14T16:00:00Z", ravello)]
     }
+
+    @MainActor func testOverlappingTripsRequireOneSpecificStopToPreselect() throws {
+        let persistence = try PersistenceController.inMemory()
+        let entity = try XCTUnwrap(persistence.container.managedObjectModel.entitiesByName["Trip"])
+        func shelfTrip(_ city: String) throws -> ShelfTripMatch {
+            let trip = Trip(entity: entity, insertInto: nil)
+            trip.id = UUID()
+            trip.title = city
+            trip.destinationSummary = city + ", Italy"
+            trip.startCalendarDay = "2021-04-01"
+            trip.endCalendarDay = "2021-04-30"
+            return try XCTUnwrap(ShelfTripMatch(trip))
+        }
+        let rome = try shelfTrip("Rome"), milan = try shelfTrip("Milan")
+        let day = try XCTUnwrap(rome.start)
+        func suggestion(_ names: [String]) -> TripSuggestion {
+            let stops = names.map { TripPlace(name: $0, country: "Italy", point: naples, timeZone: "Europe/Rome") }
+            return TripSuggestion(id: "italy", title: "Italy", destination: "Italy", start: day, end: day + 2,
+                                  stops: stops, count: 2, withoutLocation: 0, previews: [], sources: [])
+        }
+        for shelf in [[rome, milan], [milan, rome]] {
+            XCTAssertEqual(DiscoveryTripTarget.suggested(for: suggestion(["Naples"]), among: shelf), .choose)
+            XCTAssertEqual(DiscoveryTripTarget.suggested(for: suggestion(["Italy"]), among: shelf), .choose)
+            XCTAssertEqual(DiscoveryTripTarget.suggested(for: suggestion(["Rome"]), among: shelf), .existing(rome.id))
+            XCTAssertEqual(DiscoveryTripTarget.suggested(for: suggestion(["Rome", "Milan"]), among: shelf), .choose)
+            var outside = suggestion(["Milan"])
+            outside.end = day - 1
+            outside.start = day - 2
+            XCTAssertEqual(DiscoveryTripTarget.suggested(for: outside, among: shelf), .newTrip)
+        }
+        XCTAssertEqual(DiscoveryTripTarget.suggested(for: suggestion(["Naples"]), among: [rome]), .choose)
+        let otherRome = try shelfTrip("Rome")
+        XCTAssertEqual(DiscoveryTripTarget.suggested(for: suggestion(["Rome"]), among: [rome, otherRome]), .choose)
+    }
+
+    @MainActor func testLaterScanPageProposesExtensionOfApprovedTripUntilReviewed() async throws {
+        let root = try temporary()
+        let index = TripDiscoveryIndex(root: root)
+        let snapshot = PhotoInventory(access: .full, revision: Data([1]), count: italy.count)
+        _ = try await index.prepare(snapshot)
+        let partial = try await index.append(Array(italy.prefix(2)), at: 0, inventory: snapshot)
+        let early = try XCTUnwrap(partial.suggestions.first)
+        XCTAssertEqual(early.title, "Naples")
+        XCTAssertLessThan(partial.consumed, partial.total)
+
+        let persistence = try PersistenceController.inMemory()
+        try persistence.seedLibrary(title: "Our Library", scope: .sharedLibrary)
+        let backend = PersistenceBackedAppBackend(persistenceController: persistence,
+                                                  iCloudStatusProvider: FixedICloudStatusProvider(fixedStatus: .unavailable))
+        let active = await backend.libraryContext(in: .sharedLibrary)
+        let library = try XCTUnwrap(active)
+        let (tripID, firstIDs) = try await index.reservation(for: early.id, existing: nil, assetIDs: ["a"])
+        func photo(_ id: UUID, _ value: UInt8) throws -> ApprovedTripPhoto {
+            let file = root.appendingPathComponent(id.uuidString)
+            try Data([value]).write(to: file)
+            return ApprovedTripPhoto(id: id, displayURL: file, thumbnailURL: file)
+        }
+        func assertShelf(end: String, photos: Set<UUID>, line: UInt = #line) async throws {
+            try await persistence.performBackgroundTask { context in
+                let records = try context.fetch(Trip.fetchRequest())
+                XCTAssertEqual(records.count, 1, line: line)
+                let trip = try XCTUnwrap(records.first)
+                XCTAssertEqual(trip.id, tripID, line: line)
+                XCTAssertEqual(trip.title, "Naples", line: line)
+                XCTAssertEqual(trip.startCalendarDay, "2013-12-30", line: line)
+                XCTAssertEqual(trip.endCalendarDay, end, line: line)
+                XCTAssertEqual(Set((trip.contextPhotos as? Set<TripContextPhoto> ?? []).compactMap(\.id)), photos, line: line)
+            }
+        }
+        let firstPhoto = try photo(XCTUnwrap(firstIDs["a"]), 1)
+        let initial = ApprovedTrip(id: tripID, useExisting: false, title: early.title, destination: early.destination,
+                                   start: early.start, end: early.end, photos: [firstPhoto])
+        let firstReview = try await backend.reviewDiscoveredTrips([initial], in: library)
+        _ = try await backend.saveDiscoveredTrip(initial, in: library, reviewed: firstReview[0])
+        let accepted = try await index.replace([early], with: [], acceptedTripID: tripID)
+        XCTAssertTrue(accepted.suggestions.isEmpty)
+        let complete = try await index.append(Array(italy.dropFirst(2)), at: 2, inventory: snapshot)
+        XCTAssertEqual(complete.suggestions.count, 1)
+        let update = try XCTUnwrap(complete.suggestions.first)
+        XCTAssertEqual(update.title, "Naples & Ravello")
+        XCTAssertEqual(update.extensionTripID, tripID)
+        XCTAssertEqual(complete.draftSelections[update.id] ?? [], [])
+        let reopened = TripDiscoveryIndex(root: root)
+        let resumed = try await reopened.prepare(snapshot)
+        XCTAssertEqual(resumed.suggestions, [update])
+        let (_, laterIDs) = try await reopened.reservation(for: update.id, existing: tripID, assetIDs: ["a", "d"])
+        let lastPhoto = try photo(XCTUnwrap(laterIDs["d"]), 2)
+        let extensionInput = ApprovedTrip(id: tripID, useExisting: true, title: update.title, destination: update.destination,
+                                          start: update.start, end: update.end, photos: [firstPhoto, lastPhoto], extendsDates: true)
+        let review = try await backend.reviewDiscoveredTrips([extensionInput], in: library)
+        XCTAssertEqual(review[0].addedPhotos, 1)
+        XCTAssertEqual(review[0].extendedDates, update.start...update.end)
+        try await assertShelf(end: "2013-12-31", photos: [firstPhoto.id])
+        let stale = DiscoveredTripChange(title: "Naples", createdTrip: false, addedPhotos: 1)
+        do {
+            _ = try await backend.saveDiscoveredTrip(extensionInput, in: library, reviewed: stale)
+            XCTFail("A review that authorized photos only must not change dates")
+        } catch DiscoveryError.shelfChanged {}
+        let saved = try await backend.saveDiscoveredTrip(extensionInput, in: library, reviewed: review[0])
+        XCTAssertEqual(saved, review[0])
+        // Retry the shared transaction before the private acknowledgment reaches disk.
+        let replay = try await backend.saveDiscoveredTrip(extensionInput, in: library, reviewed: review[0])
+        XCTAssertNil(replay.extendedDates)
+        XCTAssertEqual(replay.addedPhotos, 0)
+        _ = try await reopened.replace([update], with: [], acceptedTripID: tripID)
+        let relaunched = TripDiscoveryIndex(root: root)
+        let changed = PhotoInventory(access: .full, revision: Data([2]), count: italy.count)
+        _ = try await relaunched.prepare(changed)
+        let final = try await relaunched.append(italy, at: 0, inventory: changed)
+        XCTAssertTrue(final.suggestions.isEmpty)
+        try await assertShelf(end: "2014-01-03", photos: [firstPhoto.id, lastPhoto.id])
+    }
+
+    func testRenamedDraftRestoresOnlyChosenPhotosStillAccessible() async throws {
+        let root = try temporary()
+        let index = TripDiscoveryIndex(root: root)
+        let full = PhotoInventory(access: .full, revision: Data([1]), count: 5)
+        _ = try await index.prepare(full)
+        let scan = try await index.append(italy, at: 0, inventory: full)
+        let original = try XCTUnwrap(scan.suggestions.first)
+        var draft = original
+        draft.title = "Our New Year"
+        let kept: Set<String> = ["b", "no-gps"]
+        _ = try await index.replace([original], with: [draft], keeping: [draft.id: kept])
+        let journal = try String(contentsOf: root.appendingPathComponent("decisions.json"), encoding: .utf8)
+        XCTAssertFalse(journal.contains("no-gps"))
+        let relaunched = TripDiscoveryIndex(root: root)
+        let reopened = try await relaunched.prepare(full)
+        XCTAssertEqual(reopened.suggestions.map(\.title), ["Our New Year"])
+        XCTAssertEqual(reopened.draftSelections[draft.id], kept)
+
+        let allowed = italy.filter { $0.id != "b" }
+        let limited = PhotoInventory(access: .limited, revision: Data([2]), count: allowed.count)
+        let cleared = try await relaunched.prepare(limited)
+        XCTAssertTrue(cleared.draftSelections.isEmpty)
+        let firstPage = try await relaunched.append(Array(allowed.prefix(2)), at: 0, inventory: limited)
+        XCTAssertFalse(firstPage.draftSelections[draft.id]?.contains("b") ?? false)
+        let restricted = try await relaunched.append(Array(allowed.dropFirst(2)), at: 2, inventory: limited)
+        XCTAssertEqual(restricted.suggestions.first?.count, 4)
+        XCTAssertEqual(restricted.draftSelections[draft.id], ["no-gps"])
+        let nextLaunch = try await TripDiscoveryIndex(root: root).prepare(limited)
+        XCTAssertEqual(nextLaunch.draftSelections, restricted.draftSelections)
+    }
+
+    func testPageArrivingDuringApprovalKeepsTheReviewedBoundaryAndChosenTarget() async throws {
+        let root = try temporary()
+        let index = TripDiscoveryIndex(root: root)
+        let inventory = PhotoInventory(access: .full, revision: Data([1]), count: 5)
+        _ = try await index.prepare(inventory)
+        let partial = try await index.append(Array(italy.prefix(2)), at: 0, inventory: inventory)
+        let reviewed = try XCTUnwrap(partial.suggestions.first)
+        let candidateID = try await index.reservation(for: reviewed.id, existing: nil, assetIDs: []).0
+        let existing = UUID()
+        _ = try await index.reservation(for: reviewed.id, existing: existing, assetIDs: [])
+        _ = try await index.append(Array(italy.dropFirst(2)), at: 2, inventory: inventory)
+        let accepted = try await index.replace([reviewed], with: [], acceptedTripID: existing)
+        let update = try XCTUnwrap(accepted.suggestions.first)
+        XCTAssertEqual(update.extensionTripID, existing)
+        XCTAssertNotEqual(update.extensionTripID, candidateID)
+        XCTAssertGreaterThan(update.end, reviewed.end)
+        let target = DiscoveryTripTarget.suggested(for: update, among: [])
+        XCTAssertEqual(target, .existing(existing))
+        let dismissed = try await index.replace([update], with: [])
+        XCTAssertTrue(dismissed.suggestions.isEmpty)
+    }
+
+    func testPreexistingDecisionJournalRecoversOnlyAnActualSavedTrip() async throws {
+        let root = try temporary()
+        let index = TripDiscoveryIndex(root: root)
+        let inventory = PhotoInventory(access: .full, revision: Data([1]), count: 5)
+        _ = try await index.prepare(inventory)
+        let partial = try await index.append(Array(italy.prefix(2)), at: 0, inventory: inventory)
+        let early = try XCTUnwrap(partial.suggestions.first)
+        let reserved = try await index.reservation(for: early.id, existing: nil, assetIDs: []).0
+        // This is the format written by the previous build, including after a dismissed preview.
+        _ = try await index.replace([early], with: [])
+        let reopened = TripDiscoveryIndex(root: root)
+        _ = try await reopened.prepare(inventory)
+        let hidden = try await reopened.append(Array(italy.dropFirst(2)), at: 2, inventory: inventory)
+        XCTAssertTrue(hidden.suggestions.isEmpty)
+        let dismissedPreview = try await reopened.recoverAcceptedTrips(on: [UUID()])
+        XCTAssertNil(dismissedPreview)
+        let saved = try await reopened.recoverAcceptedTrips(on: [reserved])
+        XCTAssertEqual(saved?.suggestions.first?.extensionTripID, reserved)
+        let again = try await reopened.recoverAcceptedTrips(on: [reserved])
+        XCTAssertNil(again)
+    }
     func testAllYearsStableDecisionsPermissionChangesAndCheckpoint() async throws {
         let root = try temporary()
         let inventory = PhotoInventory(access: .full, revision: Data([1]), count: 7)
@@ -58,6 +277,10 @@ final class TripDiscoveryTests: XCTestCase {
         XCTAssertEqual(complete.suggestions.count, 2)
         let reserved = try await reopened.reservation(for: crossing.id, existing: nil, assetIDs: ["a"])
         let again = try await reopened.reservation(for: crossing.id, existing: nil, assetIDs: ["a"])
+        let matchedID = UUID()
+        _ = try await reopened.reservation(for: crossing.id, existing: matchedID, assetIDs: ["a"])
+        let newAfterMatch = try await reopened.reservation(for: crossing.id, existing: nil, assetIDs: ["a"])
+        XCTAssertEqual(newAfterMatch.0, reserved.0)
         XCTAssertEqual(reserved.0, again.0)
         XCTAssertEqual(reserved.1, again.1)
         let retained = try await reopened.replace([crossing], with: [])
@@ -160,16 +383,35 @@ final class TripDiscoveryTests: XCTestCase {
             let bare = ApprovedTrip(
                 id: id, useExisting: false, title: "Ravello", destination: "Ravello, Italy", start: 18000,
                 end: 18002, photos: [])
-            try await backend.saveDiscoveredTrip(bare, in: library)
+            let beforeCreate = try await backend.reviewDiscoveredTrips([bare], in: library)
+            XCTAssertEqual(beforeCreate, [.init(title: "Ravello", createdTrip: true, addedPhotos: 0)])
+            let created = try await backend.saveDiscoveredTrip(bare, in: library)
+            XCTAssertEqual(created, beforeCreate.first)
             let request = Trip.fetchRequest()
             request.affectedStores = [try persistence.persistentStore(for: scope)]
             XCTAssertEqual(try persistence.viewContext.fetch(request).count, 1)
             let approved = ApprovedTrip(
                 id: id, useExisting: true, title: "Would overwrite", destination: "Other", start: 1, end: 2,
                 photos: [photo])
-            async let one: Void = backend.saveDiscoveredTrip(approved, in: library)
-            async let two: Void = backend.saveDiscoveredTrip(approved, in: library)
-            _ = try await (one, two)
+            let preview = try await backend.reviewDiscoveredTrips([approved, approved], in: library)
+            XCTAssertEqual(preview.map(\.addedPhotos), [1, 0])
+            XCTAssertEqual(preview.first?.action, "Add 1 photo to Ravello")
+            do {
+                _ = try await backend.saveDiscoveredTrip(approved, in: library, reviewed: preview[1])
+                XCTFail("A no-change confirmation must never add a new photo")
+            } catch DiscoveryError.shelfChanged { }
+            async let one = backend.saveDiscoveredTrip(approved, in: library)
+            async let two = backend.saveDiscoveredTrip(approved, in: library)
+            let receipts = try await [one, two].sorted { $0.addedPhotos > $1.addedPhotos }
+            XCTAssertEqual(receipts, preview)
+            // Another phone has a different local asset and shelf reservation for the same image.
+            let replay = ApprovedTrip(id: id, useExisting: true, title: "Earlier suggestion", destination: "Other",
+                                      start: 1, end: 2, photos: [.init(id: UUID(), displayURL: jpeg, thumbnailURL: jpeg)])
+            let duplicate = try await backend.reviewDiscoveredTrips([replay], in: library)
+            XCTAssertEqual(duplicate.first?.action, "Already in Our Library")
+            let actual = try await backend.saveDiscoveredTrip(replay, in: library)
+            XCTAssertEqual(actual, duplicate.first)
+            XCTAssertEqual(actual.receipt, "Ravello is already in Our Library.")
             let result = try await persistence.performBackgroundTask { context -> [String] in
                 let record = try XCTUnwrap(context.fetch(request).first)
                 let images = (record.contextPhotos as? Set<TripContextPhoto>) ?? []

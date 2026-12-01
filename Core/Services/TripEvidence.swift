@@ -65,6 +65,7 @@ struct TripSuggestion: Identifiable, Codable, Equatable, Sendable {
     var withoutLocation: Int
     var previews: [String]
     var sources: Set<String>
+    var extensionTripID: UUID?
     var dateRange: String { TripDay.range(start, end) }
 
     func contains(_ asset: DiscoveryAsset) -> Bool {

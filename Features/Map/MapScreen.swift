@@ -214,6 +214,7 @@ struct MapScreen: View {
         Button(action: action) {
             Image(systemName: symbol).font(.body.weight(.medium)).foregroundStyle(GalleryTheme.accent)
                 .frame(minWidth: 44, minHeight: 44)
+                .contentShape([.interaction, .accessibility], Rectangle())
         }.accessibilityLabel(title).accessibilityIdentifier(id)
     }
     private func frame(_ target: AtlasFraming.Target) {

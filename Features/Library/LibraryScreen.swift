@@ -314,7 +314,8 @@ private struct LibraryHomeContent: View {
                         if let id = trip.id { onOpen(.trip(id)) }
                     } label: {
                         GalleryBrowseRow(title: trip.displayTitle, detail: trip.dateRangeSummary, count: summary.souvenirCount,
-                                         thumbnail: summary.coverThumbnailData, symbol: "suitcase")
+                                         thumbnail: trip.galleryCoverThumbnail(souvenirCover: summary.coverThumbnailData),
+                                         symbol: "suitcase")
                     }
                     .buttonStyle(.plain).disabled(trip.id == nil)
                 }

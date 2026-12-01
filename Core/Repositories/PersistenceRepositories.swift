@@ -1,7 +1,30 @@
 import CloudKit
 import CoreData
+import CryptoKit
 import Foundation
 import OSLog
+
+/// PhotoKit identifiers differ between partners. Compare the shared, metadata-stripped
+/// image as well as the retry ID, using the same rule at review and inside the writer.
+private struct TripPhotoInventory {
+    private var ids: Set<UUID>
+    private var images: Set<SHA256.Digest>
+
+    init(_ trip: Trip?) {
+        let photos = trip?.contextPhotos as? Set<TripContextPhoto> ?? []
+        ids = Set(photos.compactMap(\.id))
+        images = Set(photos.compactMap { $0.displayImageData.map { SHA256.hash(data: $0) } })
+    }
+
+    mutating func additions(from selected: [ApprovedTripPhoto]) throws -> [ApprovedTripPhoto] {
+        try selected.filter { photo in
+            guard ids.insert(photo.id).inserted else { return false }
+            let data = try Data(contentsOf: photo.displayURL, options: .mappedIfSafe)
+            guard !data.isEmpty else { throw DiscoveryError.unavailablePhoto }
+            return images.insert(SHA256.hash(data: data)).inserted
+        }
+    }
+}
 
 protocol ICloudStatusProviding: Sendable {
     func status() async -> ICloudStatus
@@ -866,14 +889,45 @@ final class PersistenceBackedAppBackend: @unchecked Sendable, BootstrapRepositor
         return input.id
     }
 
+    func reviewDiscoveredTrips(_ inputs: [ApprovedTrip], in library: ActiveLibraryContext) async throws -> [DiscoveredTripChange] {
+        try await persistenceController.performBackgroundTask { context in
+            var inventories: [UUID: TripPhotoInventory] = [:]
+            var dateRanges: [UUID: ClosedRange<Int>] = [:]
+            var reviewed = Set<UUID>()
+            return try inputs.map { input in
+                let trip = try self.discoveryTarget(input, library: library, context: context)
+                var count = 0
+                if !input.photos.isEmpty {
+                    var inventory = inventories[input.id] ?? TripPhotoInventory(trip)
+                    count = try inventory.additions(from: input.photos).count
+                    inventories[input.id] = inventory
+                }
+                let first = reviewed.insert(input.id).inserted
+                let dates = input.extendedDates(for: trip, after: dateRanges[input.id])
+                if let dates { dateRanges[input.id] = dates }
+                return DiscoveredTripChange(title: trip?.title ?? input.title, createdTrip: trip == nil && first,
+                                            addedPhotos: count, extendedDates: dates)
+            }
+        }
+    }
+
+    private func discoveryTarget(_ input: ApprovedTrip, library: ActiveLibraryContext, context: NSManagedObjectContext) throws -> Trip? {
+        let trip = try fetchTrip(tripID: input.id, libraryID: library.libraryID, scope: library.storeScope,
+                                 includeSoftDeleted: true, in: context)
+        guard trip?.deletedAt == nil, trip != nil || !input.useExisting else { throw DiscoveryError.missingMatch }
+        return trip
+    }
+
     // The private discovery index never reaches this transaction. It receives approved
     // display fields, random shelf IDs, and freshly rendered images only.
-    func saveDiscoveredTrip(_ input: ApprovedTrip, in libraryContext: ActiveLibraryContext) async throws {
+    @discardableResult
+    func saveDiscoveredTrip(_ input: ApprovedTrip, in libraryContext: ActiveLibraryContext,
+                            reviewed: DiscoveredTripChange? = nil) async throws -> DiscoveredTripChange {
         guard let title = Self.normalizedOptionalString(input.title), input.start <= input.end else {
             throw DiscoveryError.invalidDates
         }
         let context = discoveryWriter
-        try await context.perform {
+        let result = try await context.perform {
             defer { context.reset() }
             let scope = libraryContext.storeScope, libraryID = libraryContext.libraryID
             let store = try self.persistenceController.persistentStore(for: scope)
@@ -884,44 +938,51 @@ final class PersistenceBackedAppBackend: @unchecked Sendable, BootstrapRepositor
                 throw SharingRepositoryError.editPermissionDenied(scope: scope)
             }
             let trip: Trip
-            if let found = try self.fetchTrip(tripID: input.id, libraryID: libraryID, scope: scope,
-                                              includeSoftDeleted: true, in: context) {
-                guard found.deletedAt == nil else { throw DiscoveryError.missingMatch }
+            let existing = try self.discoveryTarget(input, library: libraryContext, context: context)
+            let dates = input.extendedDates(for: existing)
+            if let found = existing {
                 trip = found
             } else {
-                guard !input.useExisting else { throw DiscoveryError.missingMatch }
                 guard let entity = NSEntityDescription.entity(forEntityName: "Trip", in: context) else { throw SharingRepositoryError.missingEntity(name: "Trip") }
                 trip = Trip(entity: entity, insertInto: context)
                 context.assign(trip, to: store)
                 trip.id = input.id; trip.library = library; trip.createdAt = .now
                 trip.title = title; trip.destinationSummary = Self.normalizedOptionalString(input.destination)
-                trip.startCalendarDay = CivilDay.string(TripDay.date(input.start), in: CivilDay.utc)
-                trip.endCalendarDay = CivilDay.string(TripDay.date(input.end), in: CivilDay.utc)
-                trip.startDate = CivilDay.date(trip.startCalendarDay, in: CivilDay.utc)
-                trip.endDate = CivilDay.date(trip.endCalendarDay, in: CivilDay.utc)
                 trip.needsDiscoveryShareAttachment = scope == .privateLibrary
             }
-            var current = (trip.contextPhotos as? Set<TripContextPhoto>) ?? []
-            for approved in input.photos {
-                if current.contains(where: { $0.id == approved.id }) { continue }
+            var inventory = TripPhotoInventory(input.photos.isEmpty ? nil : existing)
+            let additions = try inventory.additions(from: input.photos)
+            // A concurrent contribution may reduce the work. A larger change needs another review.
+            if let reviewed, additions.count > reviewed.addedPhotos || (existing == nil && !reviewed.createdTrip)
+                || (dates != nil && dates != reviewed.extendedDates) {
+                throw DiscoveryError.shelfChanged
+            }
+            if let range = dates ?? (existing == nil ? input.start...input.end : nil) {
+                trip.startCalendarDay = CivilDay.string(TripDay.date(range.lowerBound), in: CivilDay.utc)
+                trip.endCalendarDay = CivilDay.string(TripDay.date(range.upperBound), in: CivilDay.utc)
+                trip.startDate = CivilDay.date(trip.startCalendarDay, in: CivilDay.utc)
+                trip.endDate = CivilDay.date(trip.endCalendarDay, in: CivilDay.utc)
+            }
+            for approved in additions {
                 let display = try Data(contentsOf: approved.displayURL, options: .mappedIfSafe)
                 let thumbnail = try Data(contentsOf: approved.thumbnailURL, options: .mappedIfSafe)
                 guard !display.isEmpty, !thumbnail.isEmpty else { throw DiscoveryError.unavailablePhoto }
-                if current.contains(where: { $0.displayImageData == display }) { continue }
                 guard let entity = NSEntityDescription.entity(forEntityName: "TripContextPhoto", in: context) else { throw SharingRepositoryError.missingEntity(name: "TripContextPhoto") }
                 let photo = TripContextPhoto(entity: entity, insertInto: context)
                 context.assign(photo, to: store)
                 photo.id = approved.id; photo.createdAt = .now; photo.trip = trip
                 photo.displayImageData = display; photo.thumbnailData = thumbnail
                 photo.needsDiscoveryShareAttachment = scope == .privateLibrary
-                current.insert(photo)
             }
             if context.hasChanges {
                 trip.updatedAt = .now; library.updatedAt = .now
                 try context.save()
             }
+            return DiscoveredTripChange(title: trip.title ?? title, createdTrip: existing == nil,
+                                        addedPhotos: additions.count, extendedDates: dates)
         }
         if libraryContext.storeScope == .privateLibrary { Task { await retryPendingCaptureShares() } }
+        return result
     }
 
     func attachPendingDiscovery(in libraryID: UUID, using attach: ([NSManagedObjectID]) async throws -> Void) async throws {

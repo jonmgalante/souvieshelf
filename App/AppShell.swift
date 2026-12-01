@@ -60,8 +60,12 @@ struct AppShell: View {
     private func openSavedSouvenir() {
         guard let id = pendingSavedID else { return }
         pendingSavedID = nil
-        recentSave = id
         store.selectTab(.library)
+        showSavedSouvenir(id)
+    }
+
+    private func showSavedSouvenir(_ id: UUID) {
+        recentSave = id
         store.open(.souvenir(id))
         AccessibilityNotification.Announcement("Saved to Our Library").post()
     }
@@ -140,6 +144,7 @@ struct AppShell: View {
                     activeLibraryContext: activeLibraryContext,
                     dependencies: environment.dependencies,
                     onOpenRoute: store.open,
+                    onSouvenirSaved: showSavedSouvenir,
                     onViewOnMap: { store.open(.tripMap(tripID)) }
                 )
             } else {

@@ -24,12 +24,21 @@ private struct DiscoveryDecisions: Codable {
     var edited: [String: TripSuggestion] = [:]
     var tripIDs: [String: UUID] = [:]
     var photoIDs: [String: UUID] = [:]
+    // Optional so journals from before draft selections and extensions still decode.
+    var accepted: [String: AcceptedDiscovery]?
+    var draftSelections: [String: Set<String>]?
+}
+
+private struct AcceptedDiscovery: Codable {
+    let tripID: UUID
+    var observed: TripOrigin
 }
 
 struct DiscoveryProgress: Sendable {
     var consumed: Int
     var total: Int
     var suggestions: [TripSuggestion]
+    var draftSelections: [String: Set<String>]
 }
 
 private struct DiscoveryPage: Codable {
@@ -92,6 +101,27 @@ actor TripDiscoveryIndex {
         try JSONEncoder().encode(value).write(
             to: journalURL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
         journal = value
+    }
+
+    // Older journals recorded a dismissal for both Dismiss and Save. A reserved
+    // UUID that actually exists on this shelf identifies a completed new-trip save.
+    func recoverAcceptedTrips(on shelf: Set<UUID>) throws -> DiscoveryProgress? {
+        try directories()
+        guard var book = journal else { return nil }
+        var accepted = book.accepted ?? [:]
+        for (key, origin) in book.suppressed where accepted[key] == nil && book.edited[key] == nil {
+            if let id = book.tripIDs[key], shelf.contains(id) {
+                accepted[key] = AcceptedDiscovery(tripID: id, observed: origin)
+            }
+        }
+        guard accepted.count > (book.accepted?.count ?? 0) else { return nil }
+        book.accepted = accepted
+        try saveJournal(book)
+        return try progress()
+    }
+
+    private func photoKey(_ id: String) -> String {
+        Data(SHA256.hash(data: Data(id.utf8))).base64EncodedString()
     }
 
     private func file(_ offset: Int) -> URL { indexRoot.appendingPathComponent("page-\(offset).json") }
@@ -177,15 +207,43 @@ actor TripDiscoveryIndex {
         raw = evidence.suggestions()
         let book = journal ?? DiscoveryDecisions()
         let hidden = Array(book.suppressed.values)
-        var visible = raw.filter { item in !hidden.contains { $0.matches(item) } }
+        let accepted = book.accepted ?? [:]
+        var visible = raw.compactMap { item -> TripSuggestion? in
+            var saved = accepted[item.id]
+            if saved == nil {
+                let related = accepted.values.filter { $0.observed.matches(item) }
+                if related.count == 1, let match = related.first,
+                   raw.filter(match.observed.matches).count == 1 { saved = match }
+            }
+            if let saved {
+                let previous = saved.observed
+                guard book.edited[previous.key] == nil,
+                    item.start < previous.start || item.end > previous.end else { return nil }
+                var proposal = item
+                proposal.id = previous.key
+                proposal.sources = [previous.key]
+                proposal.extensionTripID = saved.tripID
+                return proposal
+            }
+            return hidden.contains { $0.matches(item) } ? nil : item
+        }
+        var selections: [String: Set<String>] = [:]
         for var edit in book.edited.values {
             let manual = edit.sources.isEmpty
             let hasEvidence = raw.contains { item in
                 edit.sources.contains(item.id)
                     || edit.sources.contains { book.suppressed[$0]?.matches(item) == true }
             }
-            guard manual || hasEvidence else { continue }
+            let kept = book.draftSelections?[edit.id] ?? []
+            guard manual || hasEvidence || !kept.isEmpty else { continue }
             let refs = try assets(for: edit)
+            if !kept.isEmpty {
+                selections[edit.id] = Set(refs.map(\.id).filter { kept.contains(photoKey($0)) })
+            }
+            guard manual || hasEvidence || selections[edit.id]?.isEmpty == false else {
+                selections.removeValue(forKey: edit.id)
+                continue
+            }
             edit.count = refs.count
             edit.withoutLocation = refs.filter { $0.point == nil }.count
             if !refs.isEmpty {
@@ -198,18 +256,33 @@ actor TripDiscoveryIndex {
         }
         return DiscoveryProgress(
             consumed: checkpoint?.offset ?? 0, total: checkpoint?.inventory.count ?? 0,
-            suggestions: visible.sorted { ($0.start, $0.id) > ($1.start, $1.id) })
+            suggestions: visible.sorted { ($0.start, $0.id) > ($1.start, $1.id) },
+            draftSelections: selections)
     }
 
-    // An empty replacement dismisses or accepts the originals. Overrides only retain
-    // decisions and date/place ranges. Previews are rebuilt from currently accessible photos.
-    func replace(_ old: [TripSuggestion], with new: [TripSuggestion]) throws -> DiscoveryProgress {
+    // Only a completed shelf save binds a suggestion to a shared trip. Capture the
+    // evidence the user reviewed, even if a newer scan page arrived during review.
+    func replace(_ old: [TripSuggestion], with new: [TripSuggestion],
+                 keeping selections: [String: Set<String>] = [:], acceptedTripID: UUID? = nil) throws -> DiscoveryProgress {
         try directories()
         var book = journal ?? DiscoveryDecisions()
         for item in old {
             book.edited.removeValue(forKey: item.id)
+            book.draftSelections?.removeValue(forKey: item.id)
+            // Dismissing an extension also acknowledges its range on this device.
+            if new.isEmpty, item.sources == [item.id], let tripID = acceptedTripID ?? item.extensionTripID {
+                var observed = TripOrigin(item)
+                if let previous = book.accepted?[item.id]?.observed ?? book.suppressed[item.id] {
+                    observed.start = min(previous.start, observed.start)
+                    observed.end = max(previous.end, observed.end)
+                }
+                if book.accepted == nil { book.accepted = [:] }
+                book.accepted?[item.id] = AcceptedDiscovery(tripID: tripID, observed: observed)
+            }
             for source in item.sources where book.suppressed[source] == nil {
-                if let original = raw.first(where: { $0.id == source }) {
+                if item.id == source {
+                    book.suppressed[source] = TripOrigin(item)
+                } else if let original = raw.first(where: { $0.id == source }) {
                     book.suppressed[source] = TripOrigin(original)
                 }
             }
@@ -223,6 +296,11 @@ actor TripDiscoveryIndex {
             item.count = 0
             item.withoutLocation = 0
             book.edited[item.id] = item
+            if let kept = selections[item.id], !kept.isEmpty {
+                if book.draftSelections == nil { book.draftSelections = [:] }
+                let available = kept.intersection(try assets(for: item).map(\.id))
+                book.draftSelections?[item.id] = Set(available.map(photoKey))
+            }
         }
         try saveJournal(book)
         return try progress()
@@ -234,7 +312,8 @@ actor TripDiscoveryIndex {
         try directories()
         var book = journal ?? DiscoveryDecisions()
         let id = existing ?? book.tripIDs[item] ?? UUID()
-        book.tripIDs[item] = id
+        // Previewing a match must preserve the independent reservation for “A new trip”.
+        if existing == nil { book.tripIDs[item] = id }
         var photos: [String: UUID] = [:]
         for asset in assetIDs {
             let digest = Data(SHA256.hash(data: Data((id.uuidString + "/" + asset).utf8))).base64EncodedString()

@@ -32,7 +32,7 @@ struct TripImageBytes: Sendable {
 }
 
 enum DiscoveryError: LocalizedError {
-    case accessChanged, unavailablePhoto, changedIndex, invalidDates, missingMatch
+    case accessChanged, unavailablePhoto, changedIndex, invalidDates, missingMatch, shelfChanged
     var errorDescription: String? {
         switch self {
         case .accessChanged: "Photos access changed. Review the photos available on this iPhone."
@@ -41,6 +41,7 @@ enum DiscoveryError: LocalizedError {
         case .changedIndex: "The photo library changed. Refresh the suggestions and try again."
         case .invalidDates: "Choose a trip name and an end date on or after its start."
         case .missingMatch: "This trip is no longer on the shelf. Review the match before saving."
+        case .shelfChanged: "This trip changed in Our Library. Review the updated selection before saving."
         }
     }
 }

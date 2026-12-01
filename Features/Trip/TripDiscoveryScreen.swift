@@ -36,7 +36,8 @@ struct DiscoveryActionStyle: ButtonStyle {
 
 private enum DiscoverySheet: Identifiable {
     case edit(TripSuggestion)
-    case manual, confirm
+    case manual
+    case confirm([TripSuggestion])
     case split(TripSuggestion)
     case merge
     case contribution(TripSuggestion)
@@ -157,17 +158,18 @@ struct TripDiscoveryScreen: View {
         .safeAreaInset(edge: .bottom) {
             if !chosen.isEmpty && targetID == nil {
                 VStack(spacing: 5) {
-                    if chosen.count > 1 {
+                    if chosen.count > 1 && chosen.allSatisfy({ $0.extensionTripID == nil }) {
                         Button("Merge into one itinerary") { sheet = .merge }.font(.subheadline)
                     }
                     Button("Review \(chosen.count) selected \(chosen.count == 1 ? "trip" : "trips")") {
-                        sheet = .confirm
+                        sheet = .confirm(chosen)
                     }
                     .buttonStyle(DiscoveryActionStyle()).accessibilityIdentifier("discovery.review")
                 }.padding(.horizontal, 20).padding(.vertical, 8).background(GalleryTheme.canvas)
             }
         }
         .onChange(of: discovery.revision) { _, _ in sheet = nil }
+        .task(id: Set(shelf.map(\.id))) { await discovery.recoverAcceptedTrips(on: Set(shelf.map(\.id))) }
         .sheet(item: $sheet) { entry in
             NavigationStack {
                 switch entry {
@@ -195,24 +197,21 @@ struct TripDiscoveryScreen: View {
                             }
                         }
                     }.navigationTitle("Merge trips")
-                case .confirm:
+                case .confirm(let items):
                     DiscoveryConfirmation(
-                        items: chosen, shelf: shelf, discovery: discovery, repository: repository
+                        items: items, shelf: shelf, discovery: discovery, repository: repository
                     ) { sheet = nil }
                 case .contribution(let item):
                     DiscoveryPhotoChooser(item: item, discovery: discovery)
                         .safeAreaInset(edge: .bottom) {
-                            Button("Add selected photos to Our Library") {
-                                Task {
-                                    if await discovery.save(
-                                        [item], matching: [item.id: targetID!], repository: repository,
-                                        contributionOnly: true)
-                                    {
-                                        sheet = nil
-                                    }
+                            if let targetID {
+                                NavigationLink("Review selected photos") {
+                                    DiscoveryConfirmation(items: [item], shelf: shelf, discovery: discovery,
+                                                          repository: repository, fixedTripID: targetID) { sheet = nil }
                                 }
-                            }.buttonStyle(DiscoveryActionStyle()).padding().disabled(
-                                discovery.saving || (discovery.images[item.id] ?? []).isEmpty)
+                                .buttonStyle(DiscoveryActionStyle()).padding()
+                                .disabled(discovery.selectedPhotos(for: item.id).isEmpty)
+                            }
                         }
                 }
             }.tint(GalleryTheme.accent).interactiveDismissDisabled(discovery.saving)
@@ -295,6 +294,9 @@ struct TripDiscoveryScreen: View {
 
     private func suggestion(_ card: TripSuggestion) -> some View {
         VStack(alignment: .leading, spacing: 9) {
+            if let id = card.extensionTripID, let trip = shelf.first(where: { $0.id == id }) {
+                Text("Proposed extension to \(trip.title)").font(.subheadline.weight(.semibold))
+            }
             HStack(alignment: .top) {
                 Button {
                     sheet = .edit(card)
@@ -389,13 +391,17 @@ private struct DiscoveryEditor: View {
     }
     var body: some View {
         Form {
-            Section("Trip details") {
-                TextField("Trip name", text: $draft.title)
-                TextField("Destination", text: $draft.destination)
-                DatePicker("Start", selection: dayBinding($draft.start), displayedComponents: .date)
-                DatePicker(
-                    "End", selection: dayBinding($draft.end), in: TripDay.date(draft.start)...,
-                    displayedComponents: .date)
+            if draft.extensionTripID != nil {
+                Section("Proposed extension") { Text(draft.dateRange) }
+            } else {
+                Section("Trip details") {
+                    TextField("Trip name", text: $draft.title)
+                    TextField("Destination", text: $draft.destination)
+                    DatePicker("Start", selection: dayBinding($draft.start), displayedComponents: .date)
+                    DatePicker(
+                        "End", selection: dayBinding($draft.end), in: TripDay.date(draft.start)...,
+                        displayedComponents: .date)
+                }
             }
             if !isNew {
                 Section("Photo evidence") {
@@ -410,7 +416,7 @@ private struct DiscoveryEditor: View {
                     }
                 }
                 Section {
-                    if original.start < original.end { Button("Split trip by date", action: split) }
+                    if original.extensionTripID == nil && original.start < original.end { Button("Split trip by date", action: split) }
                     Button("Dismiss suggestion", role: .destructive) {
                         Task {
                             await discovery.edit([original], to: [])
@@ -496,14 +502,12 @@ private struct DiscoveryPhotoChooser: View {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 90))], spacing: 6) {
                     ForEach(assets) { asset in
                         Button {
-                            var choice = discovery.images[item.id] ?? []
-                            if !choice.insert(asset.id).inserted { choice.remove(asset.id) }
-                            discovery.images[item.id] = choice
+                            discovery.togglePhoto(asset.id, for: item.id)
                         } label: {
                             DiscoveryThumbnail(id: asset.id).aspectRatio(1, contentMode: .fit)
                                 .overlay(alignment: .topTrailing) {
                                     Image(
-                                        systemName: discovery.images[item.id]?.contains(asset.id) == true
+                                        systemName: discovery.selectedPhotos(for: item.id).contains(asset.id)
                                             ? "checkmark.circle.fill" : "circle"
                                     )
                                     .font(.title3).foregroundStyle(.white, GalleryTheme.accent).shadow(
@@ -516,7 +520,7 @@ private struct DiscoveryPhotoChooser: View {
                                 + (asset.date?.formatted(date: .abbreviated, time: .shortened) ?? "this trip")
                         )
                         .accessibilityAddTraits(
-                            discovery.images[item.id]?.contains(asset.id) == true ? .isSelected : []
+                            discovery.selectedPhotos(for: item.id).contains(asset.id) ? .isSelected : []
                         )
                         .accessibilityIdentifier("discovery.photo")
                     }
@@ -534,60 +538,180 @@ private struct DiscoveryConfirmation: View {
     let shelf: [ShelfTripMatch]
     @ObservedObject var discovery: PastTripDiscovery
     let repository: any TripRepository
+    let fixedTripID: UUID?
     let close: () -> Void
-    @State private var chosen: [String: UUID] = [:]
-    @State private var initialized = false
-    var body: some View {
-        List {
-            Section {
-                Text(
-                    "Your partner will see the saved trip details and the photos you select here. Suggestions and your Photos library stay private."
-                )
+
+    @State private var chosen: [String: DiscoveryTripTarget] = [:]
+    @State private var review: PreparedTripReview?
+    @State private var loadError: String?
+    @State private var attempt = 0
+
+    init(items: [TripSuggestion], shelf: [ShelfTripMatch], discovery: PastTripDiscovery,
+         repository: any TripRepository, fixedTripID: UUID? = nil, close: @escaping () -> Void) {
+        self.items = items
+        self.shelf = shelf
+        self.discovery = discovery
+        self.repository = repository
+        self.fixedTripID = fixedTripID
+        self.close = close
+    }
+
+    private func target(for item: TripSuggestion) -> DiscoveryTripTarget {
+        if let id = fixedTripID ?? item.extensionTripID { return .existing(id) }
+        if case let .existing(id) = chosen[item.id], !shelf.contains(where: { $0.id == id && $0.overlaps(item) }) { return .choose }
+        return chosen[item.id] ?? .suggested(for: item, among: shelf)
+    }
+
+    private var selections: [DiscoverySelection] {
+        items.compactMap { item in
+            let id: UUID?
+            switch target(for: item) {
+            case .choose: return nil
+            case .existing(let existing): id = existing
+            case .newTrip: id = nil
             }
-            ForEach(items) { item in
-                Section {
-                    let matches = shelf.filter { $0.matches(item) }
-                    if !matches.isEmpty {
-                        Picker(
-                            "Save to",
-                            selection: Binding<UUID?>(get: { chosen[item.id] }, set: { chosen[item.id] = $0 })
-                        ) {
-                            Text("A new trip").tag(Optional<UUID>.none)
-                            ForEach(matches) { Text($0.title).tag(Optional($0.id)) }
+            return DiscoverySelection(item: item, tripID: id, photos: discovery.selectedPhotos(for: item.id),
+                                      tripRevision: shelf.first { $0.id == id }?.updatedAt)
+        }
+    }
+
+    private var currentReview: PreparedTripReview? {
+        guard let review, review.entries.map(\.selection) == selections else { return nil }
+        return review
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                Text("Review for Our Library").font(.system(.largeTitle, design: .serif))
+                    .accessibilityAddTraits(.isHeader)
+                Text("Your partner sees the saved trip details and the photos you add. Your other photos and suggestions stay private.")
+                    .foregroundStyle(GalleryTheme.secondary)
+                ForEach(items) { item in tripSection(item) }
+            }
+            .padding(20).frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .foregroundStyle(GalleryTheme.ink)
+        .background(GalleryTheme.canvas)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if fixedTripID == nil {
+                ToolbarItem(placement: .cancellationAction) { Button("Back", action: close).disabled(discovery.saving) }
+            }
+        }
+        .safeAreaInset(edge: .bottom) {
+            VStack(spacing: 8) {
+                if selections.count != items.count {
+                    Text("Choose where to save each trip.").font(.subheadline).frame(minHeight: 46)
+                } else if let loadError {
+                    Text(loadError).font(.footnote).foregroundStyle(GalleryTheme.ink)
+                    Button("Try again") { attempt += 1 }
+                } else if let ready = currentReview {
+                    Button(ready.changes.count == 1 ? ready.changes[0].action : "Confirm \(ready.changes.count) selections") {
+                        Task {
+                            if await discovery.save(ready, repository: repository, contributionOnly: fixedTripID != nil) {
+                                close()
+                            } else {
+                                attempt += 1
+                            }
                         }
                     }
-                    if let id = chosen[item.id], let existing = shelf.first(where: { $0.id == id }) {
-                        Text("Use the existing details for \(existing.title).").font(.subheadline)
-                    } else {
-                        Text(item.destination).font(.headline)
-                        Text(item.dateRange)
-                    }
-                    NavigationLink {
-                        DiscoveryPhotoChooser(item: item, discovery: discovery)
-                    } label: {
-                        LabeledContent(
-                            "Trip photos", value: "\(discovery.images[item.id]?.count ?? 0) selected")
-                    }
-                } header: {
-                    Text(item.title)
+                    .buttonStyle(DiscoveryActionStyle()).disabled(discovery.saving || ready.changes.isEmpty)
+                    .accessibilityIdentifier("discovery.confirm")
+                } else {
+                    ProgressView("Preparing your review…").frame(minHeight: 46)
                 }
             }
-            Button("Add selected trips to Our Library") {
-                Task { if await discovery.save(items, matching: chosen, repository: repository) { close() } }
-            }.buttonStyle(DiscoveryActionStyle()).disabled(discovery.saving || items.isEmpty)
-                .accessibilityIdentifier("discovery.confirm")
-        }.scrollContentBackground(.hidden).background(GalleryTheme.canvas).navigationTitle(
-            "Review for Our Library"
-        ).navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Back", action: close).disabled(discovery.saving)
+            .padding(.horizontal, 20).padding(.vertical, 8).frame(maxWidth: .infinity)
+            .background(GalleryTheme.canvas)
+        }
+        .disabled(discovery.saving)
+        .task(id: ReviewRequest(selections: selections, attempt: attempt)) {
+            guard !discovery.saving else { return }
+            review = nil
+            loadError = nil
+            guard selections.count == items.count else { return }
+            do {
+                let prepared = try await discovery.prepareReview(selections, repository: repository)
+                if !Task.isCancelled { review = prepared }
+            } catch {
+                if !Task.isCancelled { loadError = error.localizedDescription }
+            }
+        }
+    }
+
+    private struct ReviewRequest: Equatable {
+        let selections: [DiscoverySelection]
+        let attempt: Int
+    }
+
+    @ViewBuilder private func tripSection(_ item: TripSuggestion) -> some View {
+        let matches = shelf.filter { $0.overlaps(item) }
+        let target = target(for: item)
+        let existing = shelf.first { target == .existing($0.id) }
+        let count = discovery.selectedPhotos(for: item.id).count
+        let index = currentReview?.entries.firstIndex { $0.selection.item.id == item.id }
+
+        VStack(alignment: .leading, spacing: 12) {
+            Divider().overlay(GalleryTheme.rule)
+            Text(existing?.title ?? item.title).font(.system(.title2, design: .serif, weight: .medium))
+                .accessibilityAddTraits(.isHeader)
+            if fixedTripID == nil && item.extensionTripID == nil && !matches.isEmpty {
+                Picker("Save to", selection: Binding(get: { target }, set: { chosen[item.id] = $0 })) {
+                    Text("Choose a trip").tag(DiscoveryTripTarget.choose)
+                    Text("A new trip").tag(DiscoveryTripTarget.newTrip)
+                    ForEach(matches) { Text($0.title).tag(DiscoveryTripTarget.existing($0.id)) }
                 }
+                .pickerStyle(.menu).accessibilityIdentifier("discovery.destination")
             }
-            .onAppear {
-                guard !initialized else { return }
-                for item in items { chosen[item.id] = shelf.first(where: { $0.matches(item) })?.id }
-                initialized = true
+            let destination = existing?.destination ?? item.destination
+            if !destination.isEmpty { Text(destination).font(.subheadline) }
+            if let existing {
+                if item.extensionTripID != nil {
+                    if let start = existing.start { Text("Saved dates: " + TripDay.range(start, existing.end ?? start)).font(.subheadline) }
+                    Text("Proposed dates: " + TripDay.range(min(existing.start ?? item.start, item.start),
+                                                           max(existing.end ?? item.end, item.end))).font(.subheadline.weight(.semibold))
+                    Text(item.stops.map(\.name).joined(separator: " → ")).font(.subheadline)
+                } else {
+                    if let start = existing.start { Text(TripDay.range(start, existing.end ?? start)).font(.subheadline) }
+                    Text("Your shared trip details stay as saved.").font(.footnote).foregroundStyle(GalleryTheme.secondary)
+                }
+            } else {
+                Text(item.dateRange).font(.subheadline)
             }
+
+            NavigationLink {
+                DiscoveryPhotoChooser(item: item, discovery: discovery)
+            } label: {
+                HStack {
+                    Text("Trip photos").font(.headline)
+                    Spacer()
+                    Text("\(count) selected").font(.subheadline)
+                    Image(systemName: "chevron.right").font(.caption.weight(.semibold))
+                }
+                .padding(.horizontal, 14).frame(minHeight: 46)
+                .background(GalleryTheme.surface, in: RoundedRectangle(cornerRadius: 10))
+            }
+            .accessibilityLabel("Trip photos, \(count) selected")
+            if let ready = currentReview, let index {
+                let photos = ready.entries[index].input.photos
+                if !photos.isEmpty {
+                    ScrollView(.horizontal) {
+                        LazyHStack(spacing: 6) {
+                            ForEach(photos, id: \.id) { photo in
+                                if let image = UIImage(contentsOfFile: photo.thumbnailURL.path) {
+                                    Image(uiImage: image).resizable().scaledToFill().frame(width: 76, height: 76)
+                                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                                }
+                            }
+                        }
+                    }
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("Selected trip photos, \(photos.count)")
+                    .accessibilityIdentifier("discovery.selectedPhotos")
+                }
+                if items.count > 1 { Text(ready.changes[index].action).font(.subheadline.weight(.semibold)) }
+            }
+        }
     }
 }
