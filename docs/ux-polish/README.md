@@ -42,4 +42,8 @@ Choose the photo of the ceramic octopus taken at home in New York. Save without 
 
 Use an iPhone 17 simulator on iOS 26.1 (23B86), 402 × 874 points. Use local rehearsal stores and the synthetic Photos history from [the discovery walkthrough](../past-trip-discovery/README.md). The discovery phone has 79 images across multiple years. Each task starts from a separate copy of the three-trip participant fixture. The Gallery reference in each comparison uses the audit’s returning ten-souvenir shelf. Images show the running app.
 
-The simulator suite covers both Core Data store scopes, edited trips, photo order, duplicate content with different IDs, retries, changes between review and save, and one-photo capture with the starting trip. The on-device follow-up is to retrieve a selected original from iCloud Photos and check delivery in both directions between two Apple accounts, including after reconnecting.
+The light-mode before images come from UX 1. The dark-mode before images were captured by running the same baseline again. At Accessibility Extra Large, the Gallery’s Souvenirs menu opened Trips, the trip’s Add action was reachable, and the two-photo review scrolled above its visible confirmation button.
+
+![Trip and sharing review at Accessibility Extra Large](large-text.jpg)
+
+All 85 app unit tests passed. The suite covers both Core Data store scopes, edited trips, photo order, duplicate content with different IDs, retries, changes between review and save, and one-photo capture with the starting trip. The on-device follow-up is to retrieve a selected original from iCloud Photos and check delivery in both directions between two Apple accounts, including after reconnecting.
