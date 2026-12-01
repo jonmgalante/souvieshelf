@@ -53,6 +53,7 @@ final class LibraryShareControllerContext: Identifiable {
 }
 
 protocol SharingRepository: Sendable {
+    func retryPendingCaptureShares() async
     func fetchShareSummary(libraryID: UUID, scope: StoreScope) async -> ShareSummary?
     @MainActor
     func prepareShareController(
@@ -82,6 +83,8 @@ protocol SouvenirRepository: Sendable {
 }
 
 protocol TripRepository: Sendable {
+    func saveDiscoveredTrip(_ input: ApprovedTrip, in library: ActiveLibraryContext) async throws
+
     @discardableResult
     func createTrip(_ input: CreateTripInput) async throws -> UUID
 
