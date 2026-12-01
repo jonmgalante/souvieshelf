@@ -10,6 +10,7 @@ final class PersistenceController: @unchecked Sendable {
     }
 
     enum PersistenceError: LocalizedError {
+        case missingCloudKitContainer
         case missingModel(name: String)
         case missingEntity(name: String)
         case failedToLoadPersistentStore(
@@ -22,6 +23,8 @@ final class PersistenceController: @unchecked Sendable {
 
         var errorDescription: String? {
             switch self {
+            case .missingCloudKitContainer:
+                return "Set SOUVIESHELF_CLOUDKIT_CONTAINER to the container associated with this app's signing profile."
             case .missingModel(let name):
                 return "Couldn't locate the Core Data model named \(name)."
             case .missingEntity(let name):
@@ -61,9 +64,7 @@ final class PersistenceController: @unchecked Sendable {
 
         static let live = Configuration(
             modelName: "SouvieShelfModel",
-            // Assumes the eventual CloudKit container follows the current bundle identifier
-            // until project entitlements are finalized in a later task.
-            cloudKitContainerIdentifier: "iCloud.com.example.SouvieShelf",
+            cloudKitContainerIdentifier: Bundle.main.object(forInfoDictionaryKey: "SouvieShelfCloudKitContainer") as? String ?? "",
             privateStoreFileName: "SouvieShelf-Private.sqlite",
             sharedStoreFileName: "SouvieShelf-Shared.sqlite"
         )
@@ -127,7 +128,12 @@ final class PersistenceController: @unchecked Sendable {
     }
 
     static func live() throws -> PersistenceController {
-        try PersistenceController()
+        #if !targetEnvironment(simulator)
+        guard !Configuration.live.cloudKitContainerIdentifier.isEmpty else {
+            throw PersistenceError.missingCloudKitContainer
+        }
+        #endif
+        return try PersistenceController()
     }
 
     static func inMemory() throws -> PersistenceController {
@@ -245,6 +251,8 @@ final class PersistenceController: @unchecked Sendable {
             // The separate rehearsal app opens a copied SQLite shelf with mirroring disabled.
             description.cloudKitContainerOptions = nil
             #else
+            // A simulator without a configured container can still open its cached shelf.
+            guard !configuration.cloudKitContainerIdentifier.isEmpty else { break }
             let cloudKitOptions = NSPersistentCloudKitContainerOptions(
                 containerIdentifier: configuration.cloudKitContainerIdentifier
             )

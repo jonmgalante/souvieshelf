@@ -59,6 +59,12 @@ final class SouvieShelfAppDelegate: NSObject, UIApplicationDelegate {
 }
 
 final class SouvieShelfSceneDelegate: NSObject, UIWindowSceneDelegate {
+    func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options connectionOptions: UIScene.ConnectionOptions) {
+        if let metadata = connectionOptions.cloudKitShareMetadata {
+            IncomingCloudKitShareCoordinator.shared.enqueue(metadata)
+        }
+    }
+
     func windowScene(
         _ windowScene: UIWindowScene,
         userDidAcceptCloudKitShareWith cloudKitShareMetadata: CKShare.Metadata

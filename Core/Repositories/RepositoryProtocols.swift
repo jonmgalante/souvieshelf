@@ -5,10 +5,12 @@ import Foundation
 enum ICloudStatus: Equatable, Sendable {
     case available
     case unavailable
+    case temporarilyUnavailable
 }
 
 enum LaunchContextResolution: Equatable, Sendable {
     case needsPairing
+    case temporarilyUnavailable
     case ready(ActiveLibraryContext)
 }
 

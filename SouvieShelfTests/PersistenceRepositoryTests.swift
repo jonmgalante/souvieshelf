@@ -2,6 +2,18 @@ import XCTest
 @testable import SouvieShelf
 
 final class PersistenceRepositoryTests: XCTestCase {
+    func testTemporaryAccountFailureWaitsOnFirstLaunchAndKeepsCachedShelfAvailable() async throws {
+        let persistence = try PersistenceController.inMemory()
+        let repository = PersistenceBackedAppBackend(persistenceController: persistence,
+            iCloudStatusProvider: FixedICloudStatusProvider(fixedStatus: .temporarilyUnavailable))
+        let first = await repository.resolveLaunchContext()
+        XCTAssertEqual(first, .temporarilyUnavailable)
+        try persistence.seedLibrary(title: "Our Library", scope: .sharedLibrary)
+        let returning = await repository.resolveLaunchContext()
+        guard case .ready(let shelf) = returning else { return XCTFail("The cached shelf should open offline") }
+        XCTAssertEqual(shelf.storeScope, .sharedLibrary)
+    }
+
     func testManagedObjectModelSatisfiesCloudKitRequirementsForConfiguredStores() throws {
         let persistenceController = try PersistenceController.inMemory()
         let model = persistenceController.container.managedObjectModel

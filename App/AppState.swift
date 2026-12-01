@@ -34,6 +34,7 @@ final class AppStore: ObservableObject {
     )
     private var hasBootstrapped = false
     private var pendingICloudAction: PendingICloudAction?
+    private var incomingShareRevision = 0
 
     init(dependencies: AppDependencies) {
         self.dependencies = dependencies
@@ -70,7 +71,7 @@ final class AppStore: ObservableObject {
             await refreshWaitingLibrary()
             return
         }
-        if phase == .iCloudUnavailable, let pendingICloudAction {
+        if (phase == .iCloudUnavailable || phase == .iCloudTemporarilyUnavailable), let pendingICloudAction {
             await retryPendingICloudAction(pendingICloudAction)
             return
         }
@@ -138,10 +139,11 @@ final class AppStore: ObservableObject {
     }
 
     private func prepareICloudRequiredAction(_ action: PendingICloudAction) async -> Bool {
-        guard await dependencies.bootstrapRepository.iCloudStatus() == .available else {
+        let status = await dependencies.bootstrapRepository.iCloudStatus()
+        guard status == .available else {
             logger.info("Blocking an iCloud-required action until the account becomes available again.")
             pendingICloudAction = action
-            phase = .iCloudUnavailable
+            phase = status == .temporarilyUnavailable ? .iCloudTemporarilyUnavailable : .iCloudUnavailable
             return false
         }
 
@@ -163,10 +165,21 @@ final class AppStore: ObservableObject {
     }
 
     private func refreshLaunchState() async {
-        switch await dependencies.bootstrapRepository.resolveLaunchContext() {
-        case .needsPairing:
+        let revision = incomingShareRevision
+        let resolution = await dependencies.bootstrapRepository.resolveLaunchContext()
+        // Opening an invitation takes precedence over an earlier first-launch lookup.
+        guard revision == incomingShareRevision else { return }
+        if UserDefaults.standard.bool(forKey: Self.pendingJoinOfferKey) {
+            guard case .ready(let context) = resolution, context.storeScope == .sharedLibrary else {
+                activeLibraryContext = nil
+                phase = .waitingForSharedLibrary
+                return
+            }
+        }
+        switch resolution {
+        case .needsPairing, .temporarilyUnavailable:
             activeLibraryContext = nil
-            phase = .pairing
+            phase = resolution == .temporarilyUnavailable ? .iCloudTemporarilyUnavailable : .pairing
         case .ready(let activeLibraryContext):
             applyReadyState(activeLibraryContext)
         }
@@ -177,6 +190,7 @@ final class AppStore: ObservableObject {
             "Received CloudKit share metadata for container \(metadata.containerIdentifier, privacy: .public)."
         )
 
+        incomingShareRevision += 1
         hasBootstrapped = true
 
         guard await prepareICloudRequiredAction(.acceptShare(metadata)) else {

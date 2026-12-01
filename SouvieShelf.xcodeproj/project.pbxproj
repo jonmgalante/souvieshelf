@@ -52,6 +52,7 @@
 		000000000000000000000230 /* LibraryMockupHomeScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000133 /* LibraryMockupHomeScreen.swift */; };
 		000000000000000000000231 /* LibraryHomeDesignBundle.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000134 /* LibraryHomeDesignBundle.swift */; };
 		000000000000000000000232 /* GalleryViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000135 /* GalleryViews.swift */; };
+		84D7690B3C1543108F136101 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 84D7690B3C1543108F136102 /* PrivacyInfo.xcprivacy */; };
 		12B0888A2F899FB600730767 /* Media.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 12B088892F899FB600730767 /* Media.xcassets */; };
 		B062D2E766A5A8294747C27E /* TripPlaces.sqlite in Resources */ = {isa = PBXBuildFile; fileRef = 4214224C5FC59658591D1693 /* TripPlaces.sqlite */; };
 /* End PBXBuildFile section */
@@ -114,6 +115,7 @@
 		000000000000000000000133 /* LibraryMockupHomeScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryMockupHomeScreen.swift; sourceTree = "<group>"; };
 		000000000000000000000134 /* LibraryHomeDesignBundle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryHomeDesignBundle.swift; sourceTree = "<group>"; };
 		000000000000000000000135 /* GalleryViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GalleryViews.swift; sourceTree = "<group>"; };
+		84D7690B3C1543108F136102 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		12B088892F899FB600730767 /* Media.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Media.xcassets; sourceTree = "<group>"; };
 		6BC9619CE0B54897B5192593 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		4214224C5FC59658591D1693 /* TripPlaces.sqlite */ = {isa = PBXFileReference; lastKnownFileType = file; path = TripPlaces.sqlite; sourceTree = "<group>"; };
@@ -175,6 +177,7 @@
 				000000000000000000000102 /* AppState.swift */,
 				000000000000000000000103 /* AppShell.swift */,
 				12B088892F899FB600730767 /* Media.xcassets */,
+				84D7690B3C1543108F136102 /* PrivacyInfo.xcprivacy */,
 				6BC9619CE0B54897B5192593 /* Info.plist */,
 				4214224C5FC59658591D1693 /* TripPlaces.sqlite */,
 			);
@@ -369,6 +372,7 @@
 			isa = PBXNativeTarget;
 			buildConfigurationList = 000000000000000000000502 /* Build configuration list for PBXNativeTarget "SouvieShelf" */;
 			buildPhases = (
+				B3097AC06DFC4E17BA769840 /* Check device signing configuration */,
 				000000000000000000000301 /* Sources */,
 				000000000000000000000302 /* Frameworks */,
 				000000000000000000000303 /* Resources */,
@@ -410,6 +414,11 @@
 				TargetAttributes = {
 					000000000000000000000401 = {
 						CreatedOnToolsVersion = 26.1.1;
+						SystemCapabilities = {
+							com.apple.BackgroundModes = { enabled = 1; };
+							com.apple.Push = { enabled = 1; };
+							com.apple.iCloud = { enabled = 1; };
+						};
 					};
 					000000000000000000000402 = {
 						CreatedOnToolsVersion = 26.1.1;
@@ -442,11 +451,27 @@
 			buildActionMask = 2147483647;
 			files = (
 				12B0888A2F899FB600730767 /* Media.xcassets in Resources */,
+				84D7690B3C1543108F136101 /* PrivacyInfo.xcprivacy in Resources */,
 				B062D2E766A5A8294747C27E /* TripPlaces.sqlite in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXResourcesBuildPhase section */
+
+/* Begin PBXShellScriptBuildPhase section */
+		B3097AC06DFC4E17BA769840 /* Check device signing configuration */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = ();
+			inputPaths = ();
+			name = "Check device signing configuration";
+			outputPaths = ();
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "if [ \"$PLATFORM_NAME\" = iphoneos ] && [ \"$CODE_SIGNING_ALLOWED\" = YES ] && [ -z \"$SOUVIESHELF_CLOUDKIT_CONTAINER\" ]; then\n    echo 'error: Set SOUVIESHELF_CLOUDKIT_CONTAINER to the CloudKit container associated with this App ID before signing.'\n    exit 1\nfi\n";
+		};
+/* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
 		000000000000000000000301 /* Sources */ = {
@@ -561,67 +586,73 @@
 		000000000000000000000603 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = NO;
 				CODE_SIGN_ENTITLEMENTS = SouvieShelf.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 4;
+				DEVELOPMENT_TEAM = 8GXZW5Y4V4;
 				DEFINES_MODULE = YES;
 				ENABLE_TESTABILITY = YES;
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_KEY_CKSharingSupported = YES;
 				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Find trips using the dates and places of photos you allow. You choose which trip details and photos to share in Our Library.";
 				INFOPLIST_FILE = App/Info.plist;
 				INFOPLIST_KEY_NSCameraUsageDescription = "SouvieShelf uses the camera so you can add a new souvenir photo.";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "SouvieShelf uses your location to suggest where you got a souvenir.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.example.SouvieShelf;
+				MARKETING_VERSION = 1.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.souvieshelf.app;
+				SOUVIESHELF_CLOUDKIT_CONTAINER = "";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = 1;
+				TARGETED_DEVICE_FAMILY = "1,2";
 			};
 			name = Debug;
 		};
 		000000000000000000000604 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = NO;
 				CODE_SIGN_ENTITLEMENTS = SouvieShelf.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 4;
+				DEVELOPMENT_TEAM = 8GXZW5Y4V4;
 				DEFINES_MODULE = YES;
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_KEY_CKSharingSupported = YES;
 				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Find trips using the dates and places of photos you allow. You choose which trip details and photos to share in Our Library.";
 				INFOPLIST_FILE = App/Info.plist;
 				INFOPLIST_KEY_NSCameraUsageDescription = "SouvieShelf uses the camera so you can add a new souvenir photo.";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "SouvieShelf uses your location to suggest where you got a souvenir.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.example.SouvieShelf;
+				MARKETING_VERSION = 1.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.souvieshelf.app;
+				SOUVIESHELF_CLOUDKIT_CONTAINER = "";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = 1;
+				TARGETED_DEVICE_FAMILY = "1,2";
 			};
 			name = Release;
 		};
@@ -637,12 +668,12 @@
 					"@executable_path/Frameworks",
 					"@loader_path/Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.example.SouvieShelfTests;
+				PRODUCT_BUNDLE_IDENTIFIER = com.souvieshelf.app.tests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = 1;
+				TARGETED_DEVICE_FAMILY = "1,2";
 				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/SouvieShelf.app/SouvieShelf";
 			};
 			name = Debug;
@@ -659,12 +690,12 @@
 					"@executable_path/Frameworks",
 					"@loader_path/Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.example.SouvieShelfTests;
+				PRODUCT_BUNDLE_IDENTIFIER = com.souvieshelf.app.tests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = 1;
+				TARGETED_DEVICE_FAMILY = "1,2";
 				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/SouvieShelf.app/SouvieShelf";
 			};
 			name = Release;

@@ -33,6 +33,7 @@ enum AppPhase: String, CaseIterable, Codable, Sendable {
     case launching
     case waitingForSharedLibrary
     case iCloudUnavailable
+    case iCloudTemporarilyUnavailable
     case pairing
     case ready
 }

@@ -32,7 +32,7 @@ struct LaunchGateScreen: View {
                                                                object: context.persistentStoreCoordinator)) { _ in
                     Task { await store.refreshWaitingLibrary() }
                 }
-            case .iCloudUnavailable:
+            case .iCloudUnavailable, .iCloudTemporarilyUnavailable:
                 ICloudRequiredScreen(store: store)
             case .pairing:
                 PairingChoiceScreen(store: store)
@@ -54,8 +54,10 @@ struct ICloudRequiredScreen: View {
         VStack(spacing: AppSpacing.large) {
             StateMessageView(
                 icon: "icloud.slash.fill",
-                title: "iCloud Is Required",
-                message: "SouvieShelf uses your Apple account to create and join Our Library. Sign in to iCloud on this device, then retry."
+                title: store.phase == .iCloudTemporarilyUnavailable ? "Waiting for iCloud" : "iCloud Is Required",
+                message: store.phase == .iCloudTemporarilyUnavailable
+                    ? "iCloud couldn’t check your account. Reconnect and retry to open Our Library."
+                    : "SouvieShelf uses your Apple account to create and join Our Library. Sign in to iCloud on this device, then retry."
             )
 
             Button("Retry") {

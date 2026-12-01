@@ -3,6 +3,20 @@ import XCTest
 
 @MainActor
 final class AppStoreTests: XCTestCase {
+    func testRelaunchDuringAcceptedShareImportResumesWaiting() async throws {
+        let dependencies = AppDependencies.preview(scenario: .pairing)
+        let initial = AppStore(dependencies: dependencies)
+        await initial.waitForAcceptedLibrary()
+        try dependencies.persistenceController.seedLibrary(title: "Earlier local shelf", scope: .privateLibrary)
+        let relaunched = AppStore(dependencies: dependencies)
+        await relaunched.launchIfNeeded()
+        XCTAssertEqual(relaunched.phase, .waitingForSharedLibrary)
+        XCTAssertNil(relaunched.activeLibraryContext)
+        try dependencies.persistenceController.seedLibrary(title: "Our Library", scope: .sharedLibrary)
+        await relaunched.retryLaunch()
+        XCTAssertEqual(relaunched.activeLibraryContext?.storeScope, .sharedLibrary)
+    }
+
     func testTripLinksReturnToExistingTripAcrossMapAndSouvenir() {
         let store = AppStore(dependencies: .preview())
         let trip = UUID()

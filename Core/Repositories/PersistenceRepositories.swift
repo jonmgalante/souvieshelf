@@ -34,11 +34,17 @@ struct CloudKitICloudStatusProvider: ICloudStatusProviding {
     let containerIdentifier: String
 
     func status() async -> ICloudStatus {
+        guard !containerIdentifier.isEmpty else { return .temporarilyUnavailable }
         do {
             let accountStatus = try await CKContainer(identifier: containerIdentifier).accountStatus()
-            return accountStatus == .available ? .available : .unavailable
+            switch accountStatus {
+            case .available: return .available
+            case .noAccount, .restricted: return .unavailable
+            case .temporarilyUnavailable, .couldNotDetermine: return .temporarilyUnavailable
+            @unknown default: return .temporarilyUnavailable
+            }
         } catch {
-            return .unavailable
+            return .temporarilyUnavailable
         }
     }
 }
@@ -152,6 +158,7 @@ final class PersistenceBackedAppBackend: @unchecked Sendable, BootstrapRepositor
             return .ready(context)
         }
 
+        if await iCloudStatus() == .temporarilyUnavailable { return .temporarilyUnavailable }
         logger.info("Launch resolution selected the first-run branch because no library exists yet.")
         return .needsPairing
     }
@@ -1927,6 +1934,8 @@ private extension ICloudStatus {
             "available"
         case .unavailable:
             "unavailable"
+        case .temporarilyUnavailable:
+            "temporarily unavailable"
         }
     }
 }
