@@ -1,7 +1,30 @@
 import CloudKit
 import CoreData
+import CryptoKit
 import Foundation
 import OSLog
+
+/// PhotoKit identifiers differ between partners. Compare the shared, metadata-stripped
+/// image as well as the retry ID, using the same rule at review and inside the writer.
+private struct TripPhotoInventory {
+    private var ids: Set<UUID>
+    private var images: Set<SHA256.Digest>
+
+    init(_ trip: Trip?) {
+        let photos = trip?.contextPhotos as? Set<TripContextPhoto> ?? []
+        ids = Set(photos.compactMap(\.id))
+        images = Set(photos.compactMap { $0.displayImageData.map { SHA256.hash(data: $0) } })
+    }
+
+    mutating func additions(from selected: [ApprovedTripPhoto]) throws -> [ApprovedTripPhoto] {
+        try selected.filter { photo in
+            guard ids.insert(photo.id).inserted else { return false }
+            let data = try Data(contentsOf: photo.displayURL, options: .mappedIfSafe)
+            guard !data.isEmpty else { throw DiscoveryError.unavailablePhoto }
+            return images.insert(SHA256.hash(data: data)).inserted
+        }
+    }
+}
 
 protocol ICloudStatusProviding: Sendable {
     func status() async -> ICloudStatus
@@ -11,11 +34,17 @@ struct CloudKitICloudStatusProvider: ICloudStatusProviding {
     let containerIdentifier: String
 
     func status() async -> ICloudStatus {
+        guard !containerIdentifier.isEmpty else { return .temporarilyUnavailable }
         do {
             let accountStatus = try await CKContainer(identifier: containerIdentifier).accountStatus()
-            return accountStatus == .available ? .available : .unavailable
+            switch accountStatus {
+            case .available: return .available
+            case .noAccount, .restricted: return .unavailable
+            case .temporarilyUnavailable, .couldNotDetermine: return .temporarilyUnavailable
+            @unknown default: return .temporarilyUnavailable
+            }
         } catch {
-            return .unavailable
+            return .temporarilyUnavailable
         }
     }
 }
@@ -92,6 +121,9 @@ enum SharingRepositoryError: LocalizedError {
 
 final class PersistenceBackedAppBackend: @unchecked Sendable, BootstrapRepository, LibraryRepository, SharingRepository, SouvenirRepository, TripRepository, DeletedRepository, MapRepository {
     private let persistenceController: PersistenceController
+    private let discoveryWriter: NSManagedObjectContext
+    @MainActor private var retryingCaptureShares = false
+    @MainActor private var retryCaptureSharesAgain = false
     private let iCloudStatusProvider: any ICloudStatusProviding
     private let logger = Logger(
         subsystem: Bundle.main.bundleIdentifier ?? "SouvieShelf",
@@ -104,6 +136,9 @@ final class PersistenceBackedAppBackend: @unchecked Sendable, BootstrapRepositor
     ) {
         self.persistenceController = persistenceController
         self.iCloudStatusProvider = iCloudStatusProvider
+        discoveryWriter = persistenceController.container.newBackgroundContext()
+        discoveryWriter.name = "SouvieShelf.ApprovedTrips"
+        discoveryWriter.mergePolicy = NSMergeByPropertyObjectTrumpMergePolicy
     }
 
     func iCloudStatus() async -> ICloudStatus {
@@ -123,6 +158,7 @@ final class PersistenceBackedAppBackend: @unchecked Sendable, BootstrapRepositor
             return .ready(context)
         }
 
+        if await iCloudStatus() == .temporarilyUnavailable { return .temporarilyUnavailable }
         logger.info("Launch resolution selected the first-run branch because no library exists yet.")
         return .needsPairing
     }
@@ -331,6 +367,7 @@ final class PersistenceBackedAppBackend: @unchecked Sendable, BootstrapRepositor
             )
         }
 
+        Task { await retryPendingCaptureShares() }
         logger.info(
             "Prepared native CloudKit share presentation for library \(libraryID.uuidString, privacy: .public)."
         )
@@ -367,6 +404,10 @@ final class PersistenceBackedAppBackend: @unchecked Sendable, BootstrapRepositor
             return
         }
 
+        try await attachOwnerObjects(objectIDs, to: existingShare, libraryID: libraryID)
+    }
+
+    private func attachOwnerObjects(_ objectIDs: [NSManagedObjectID], to existingShare: CKShare, libraryID: UUID) async throws {
         logger.info(
             "Attaching \(objectIDs.count, privacy: .public) new owner-side object(s) to the existing library share for \(libraryID.uuidString, privacy: .public)."
         )
@@ -436,113 +477,150 @@ final class PersistenceBackedAppBackend: @unchecked Sendable, BootstrapRepositor
 
         let activeLibraryContext = input.libraryContext
         let now = Date()
-        let createdObjectIDs = try await withCheckedThrowingContinuation { continuation in
-            let context = makeBackgroundContext(named: "SouvieShelf.CreateSouvenirContext")
-            context.perform {
-                do {
-                    let store = try self.persistenceController.persistentStore(for: activeLibraryContext.storeScope)
-                    guard let souvenirEntity = NSEntityDescription.entity(
-                        forEntityName: "Souvenir",
-                        in: context
-                    ) else {
-                        throw SharingRepositoryError.missingEntity(name: "Souvenir")
-                    }
+        try await persistenceController.performBackgroundTask { context in
+            context.name = "SouvieShelf.CreateSouvenirContext"
+            let store = try self.persistenceController.persistentStore(for: activeLibraryContext.storeScope)
+            guard let souvenirEntity = NSEntityDescription.entity(
+                forEntityName: "Souvenir",
+                in: context
+            ) else {
+                throw SharingRepositoryError.missingEntity(name: "Souvenir")
+            }
 
-                    guard let library = try self.fetchLibrary(
+            guard let library = try self.fetchLibrary(
+                libraryID: activeLibraryContext.libraryID,
+                scope: activeLibraryContext.storeScope,
+                in: context
+            ) else {
+                throw SharingRepositoryError.missingLibrary(
+                    id: activeLibraryContext.libraryID,
+                    scope: activeLibraryContext.storeScope
+                )
+            }
+
+            let souvenir = Souvenir(entity: souvenirEntity, insertInto: context)
+            souvenir.id = input.id
+            souvenir.title = Self.normalizedOptionalString(input.title)
+            souvenir.story = Self.normalizedOptionalString(input.story)
+            souvenir.acquiredDate = input.acquiredOn
+            souvenir.createdAt = now
+            souvenir.updatedAt = now
+            souvenir.library = library
+            souvenir.needsCaptureShareAttachment = activeLibraryContext.storeScope == .privateLibrary
+
+            Self.apply(place: input.gotItInPlace, to: souvenir, kind: .gotItIn)
+            Self.apply(place: input.fromPlace, to: souvenir, kind: .from)
+
+            if let tripID = input.tripID {
+                guard let trip = try self.fetchTrip(
+                    tripID: tripID,
+                    libraryID: activeLibraryContext.libraryID,
+                    scope: activeLibraryContext.storeScope,
+                    in: context
+                ) else {
+                    throw SharingRepositoryError.missingTrip(
+                        id: tripID,
                         libraryID: activeLibraryContext.libraryID,
-                        scope: activeLibraryContext.storeScope,
-                        in: context
-                    ) else {
-                        throw SharingRepositoryError.missingLibrary(
-                            id: activeLibraryContext.libraryID,
-                            scope: activeLibraryContext.storeScope
-                        )
-                    }
-
-                    let souvenir = Souvenir(entity: souvenirEntity, insertInto: context)
-                    souvenir.id = input.id
-                    souvenir.title = Self.normalizedOptionalString(input.title)
-                    souvenir.story = Self.normalizedOptionalString(input.story)
-                    souvenir.acquiredDate = input.acquiredOn
-                    souvenir.createdAt = now
-                    souvenir.updatedAt = now
-                    souvenir.library = library
-
-                    Self.apply(place: input.gotItInPlace, to: souvenir, kind: .gotItIn)
-                    Self.apply(place: input.fromPlace, to: souvenir, kind: .from)
-
-                    if let tripID = input.tripID {
-                        guard let trip = try self.fetchTrip(
-                            tripID: tripID,
-                            libraryID: activeLibraryContext.libraryID,
-                            scope: activeLibraryContext.storeScope,
-                            in: context
-                        ) else {
-                            throw SharingRepositoryError.missingTrip(
-                                id: tripID,
-                                libraryID: activeLibraryContext.libraryID,
-                                scope: activeLibraryContext.storeScope
-                            )
-                        }
-
-                        souvenir.trip = trip
-                    }
-
-                    var createdObjects: [NSManagedObject] = [souvenir]
-                    createdObjects.reserveCapacity(input.photos.count + 1)
-
-                    guard let photoAssetEntity = NSEntityDescription.entity(
-                        forEntityName: "PhotoAsset",
-                        in: context
-                    ) else {
-                        throw SharingRepositoryError.missingEntity(name: "PhotoAsset")
-                    }
-
-                    for (index, photo) in input.photos.enumerated() {
-                        let asset = PhotoAsset(entity: photoAssetEntity, insertInto: context)
-                        asset.id = photo.id
-                        asset.createdAt = now
-                        asset.displayImageData = photo.displayImageData
-                        asset.thumbnailData = photo.thumbnailData
-                        asset.pixelWidth = photo.pixelWidth
-                        asset.pixelHeight = photo.pixelHeight
-                        asset.isPrimary = index == 0
-                        asset.sortIndex = Int16(index)
-                        asset.souvenir = souvenir
-                        context.assign(asset, to: store)
-                        createdObjects.append(asset)
-                    }
-
-                    library.updatedAt = now
-                    context.assign(souvenir, to: store)
-                    try context.obtainPermanentIDs(for: Array(context.insertedObjects))
-
-                    if context.hasChanges {
-                        try context.save()
-                    }
-
-                    let createdObjectIDs = createdObjects.map(\.objectID)
-                    if createdObjectIDs.contains(where: \.isTemporaryID) {
-                        throw SharingRepositoryError.shareAttachmentMissingObject(objectID: souvenir.objectID)
-                    }
-
-                    continuation.resume(returning: createdObjectIDs)
-                } catch {
-                    continuation.resume(throwing: error)
+                        scope: activeLibraryContext.storeScope
+                    )
                 }
+
+                souvenir.trip = trip
+            }
+
+            guard let photoAssetEntity = NSEntityDescription.entity(
+                forEntityName: "PhotoAsset",
+                in: context
+            ) else {
+                throw SharingRepositoryError.missingEntity(name: "PhotoAsset")
+            }
+
+            for (index, photo) in input.photos.enumerated() {
+                let asset = PhotoAsset(entity: photoAssetEntity, insertInto: context)
+                asset.populate(with: photo, createdAt: now)
+                asset.isPrimary = index == 0
+                asset.sortIndex = Int16(index)
+                asset.souvenir = souvenir
+                context.assign(asset, to: store)
+            }
+
+            library.updatedAt = now
+            context.assign(souvenir, to: store)
+
+            if context.hasChanges {
+                try context.save()
             }
         }
 
-        try await attachObjectsToLibraryShareIfNeeded(
-            objectIDs: createdObjectIDs,
-            libraryID: activeLibraryContext.libraryID,
-            scope: activeLibraryContext.storeScope
-        )
+        if activeLibraryContext.storeScope == .privateLibrary {
+            Task { await retryPendingCaptureShares() }
+        }
 
         logger.info(
             "Created souvenir \(input.id.uuidString, privacy: .public) in the \(activeLibraryContext.storeScope.logLabel, privacy: .public) library."
         )
         return input.id
+    }
+
+    // The flag commits with the photo. A failed or interrupted owner-side attachment
+    // remains eligible after relaunch, even if the original Add sheet is gone.
+    @MainActor
+    func retryPendingCaptureShares() async {
+        guard supportsCloudKitSharing else { return }
+        retryCaptureSharesAgain = true
+        guard !retryingCaptureShares else { return }
+        retryingCaptureShares = true
+        defer { retryingCaptureShares = false }
+
+        repeat {
+            retryCaptureSharesAgain = false
+            do {
+                // A missing cached share can be temporary. Keep the durable flag until
+                // these objects have been checked against the owner's actual share.
+                guard let library = try await fetchPreferredLibrarySnapshot(in: .privateLibrary),
+                      let share = try await fetchExistingLibraryShare(libraryID: library.libraryID, scope: .privateLibrary)
+                else { continue }
+                do {
+                    try await attachPendingDiscovery(in: library.libraryID) { ids in
+                        try await self.attachOwnerObjects(ids, to: share, libraryID: library.libraryID)
+                    }
+                } catch {
+                    logger.error("Will retry attaching locally saved trips: \(error.localizedDescription, privacy: .public)")
+                }
+                try await attachPendingCaptures(in: library.libraryID) { ids in
+                    try await self.attachOwnerObjects(ids, to: share, libraryID: library.libraryID)
+                }
+            } catch {
+                logger.error("Will retry attaching locally saved souvenirs: \(error.localizedDescription, privacy: .public)")
+            }
+        } while retryCaptureSharesAgain
+    }
+
+    func attachPendingCaptures(in libraryID: UUID, using attach: ([NSManagedObjectID]) async throws -> Void) async throws {
+        let pending = try await persistenceController.performBackgroundTask { context in
+            let request = Souvenir.fetchRequest()
+            request.affectedStores = [try self.persistenceController.persistentStore(for: .privateLibrary)]
+            request.predicate = NSPredicate(format: "needsCaptureShareAttachment == YES AND library.id == %@", libraryID as CVarArg)
+            return try context.fetch(request).map { souvenir in
+                let photos = souvenir.photos as? Set<PhotoAsset> ?? []
+                return (souvenir.objectID, photos.map(\.objectID))
+            }
+        }
+
+        var failure: Error?
+        for (souvenirID, photoIDs) in pending {
+            do {
+                try await attach([souvenirID] + photoIDs)
+                try await persistenceController.performBackgroundTask { context in
+                    guard let souvenir = try context.existingObject(with: souvenirID) as? Souvenir else { return }
+                    souvenir.needsCaptureShareAttachment = false
+                    try context.save()
+                }
+            } catch {
+                failure = error
+            }
+        }
+        if let failure { throw failure }
     }
 
     func canEditSouvenir(
@@ -710,12 +788,7 @@ final class PersistenceBackedAppBackend: @unchecked Sendable, BootstrapRepositor
                 }
 
                 let asset = PhotoAsset(entity: photoAssetEntity, insertInto: context)
-                asset.id = addedPhoto.id
-                asset.createdAt = now
-                asset.displayImageData = addedPhoto.displayImageData
-                asset.thumbnailData = addedPhoto.thumbnailData
-                asset.pixelWidth = addedPhoto.pixelWidth
-                asset.pixelHeight = addedPhoto.pixelHeight
+                asset.populate(with: addedPhoto, createdAt: now)
                 asset.souvenir = souvenir
                 context.assign(asset, to: store)
                 newPhotoAssets.append(asset)
@@ -791,8 +864,7 @@ final class PersistenceBackedAppBackend: @unchecked Sendable, BootstrapRepositor
                     trip.id = input.id
                     trip.title = title
                     trip.destinationSummary = Self.normalizedOptionalString(input.destinationSummary)
-                    trip.startDate = input.startDate
-                    trip.endDate = input.endDate
+                    trip.setTripDates(start: input.startDate, end: input.endDate)
                     trip.createdAt = now
                     trip.updatedAt = now
                     trip.library = library
@@ -822,6 +894,126 @@ final class PersistenceBackedAppBackend: @unchecked Sendable, BootstrapRepositor
             "Created trip \(input.id.uuidString, privacy: .public) in the \(activeLibraryContext.storeScope.logLabel, privacy: .public) library."
         )
         return input.id
+    }
+
+    func reviewDiscoveredTrips(_ inputs: [ApprovedTrip], in library: ActiveLibraryContext) async throws -> [DiscoveredTripChange] {
+        try await persistenceController.performBackgroundTask { context in
+            var inventories: [UUID: TripPhotoInventory] = [:]
+            var dateRanges: [UUID: ClosedRange<Int>] = [:]
+            var reviewed = Set<UUID>()
+            return try inputs.map { input in
+                let trip = try self.discoveryTarget(input, library: library, context: context)
+                var count = 0
+                if !input.photos.isEmpty {
+                    var inventory = inventories[input.id] ?? TripPhotoInventory(trip)
+                    count = try inventory.additions(from: input.photos).count
+                    inventories[input.id] = inventory
+                }
+                let first = reviewed.insert(input.id).inserted
+                let dates = input.extendedDates(for: trip, after: dateRanges[input.id])
+                if let dates { dateRanges[input.id] = dates }
+                return DiscoveredTripChange(title: trip?.title ?? input.title, createdTrip: trip == nil && first,
+                                            addedPhotos: count, extendedDates: dates)
+            }
+        }
+    }
+
+    private func discoveryTarget(_ input: ApprovedTrip, library: ActiveLibraryContext, context: NSManagedObjectContext) throws -> Trip? {
+        let trip = try fetchTrip(tripID: input.id, libraryID: library.libraryID, scope: library.storeScope,
+                                 includeSoftDeleted: true, in: context)
+        guard trip?.deletedAt == nil, trip != nil || !input.useExisting else { throw DiscoveryError.missingMatch }
+        return trip
+    }
+
+    // The private discovery index never reaches this transaction. It receives approved
+    // display fields, random shelf IDs, and freshly rendered images only.
+    @discardableResult
+    func saveDiscoveredTrip(_ input: ApprovedTrip, in libraryContext: ActiveLibraryContext,
+                            reviewed: DiscoveredTripChange? = nil) async throws -> DiscoveredTripChange {
+        guard let title = Self.normalizedOptionalString(input.title), input.start <= input.end else {
+            throw DiscoveryError.invalidDates
+        }
+        let context = discoveryWriter
+        let result = try await context.perform {
+            defer { context.reset() }
+            let scope = libraryContext.storeScope, libraryID = libraryContext.libraryID
+            let store = try self.persistenceController.persistentStore(for: scope)
+            guard let library = try self.fetchLibrary(libraryID: libraryID, scope: scope, in: context) else {
+                throw SharingRepositoryError.missingLibrary(id: libraryID, scope: scope)
+            }
+            guard try self.currentUserCanWrite(library: library, scope: scope) else {
+                throw SharingRepositoryError.editPermissionDenied(scope: scope)
+            }
+            let trip: Trip
+            let existing = try self.discoveryTarget(input, library: libraryContext, context: context)
+            let dates = input.extendedDates(for: existing)
+            if let found = existing {
+                trip = found
+            } else {
+                guard let entity = NSEntityDescription.entity(forEntityName: "Trip", in: context) else { throw SharingRepositoryError.missingEntity(name: "Trip") }
+                trip = Trip(entity: entity, insertInto: context)
+                context.assign(trip, to: store)
+                trip.id = input.id; trip.library = library; trip.createdAt = .now
+                trip.title = title; trip.destinationSummary = Self.normalizedOptionalString(input.destination)
+                trip.needsDiscoveryShareAttachment = scope == .privateLibrary
+            }
+            var inventory = TripPhotoInventory(input.photos.isEmpty ? nil : existing)
+            let additions = try inventory.additions(from: input.photos)
+            // A concurrent contribution may reduce the work. A larger change needs another review.
+            if let reviewed, additions.count > reviewed.addedPhotos || (existing == nil && !reviewed.createdTrip)
+                || (dates != nil && dates != reviewed.extendedDates) {
+                throw DiscoveryError.shelfChanged
+            }
+            if let range = dates ?? (existing == nil ? input.start...input.end : nil) {
+                trip.startCalendarDay = CivilDay.string(TripDay.date(range.lowerBound), in: CivilDay.utc)
+                trip.endCalendarDay = CivilDay.string(TripDay.date(range.upperBound), in: CivilDay.utc)
+                trip.startDate = CivilDay.date(trip.startCalendarDay, in: CivilDay.utc)
+                trip.endDate = CivilDay.date(trip.endCalendarDay, in: CivilDay.utc)
+            }
+            for approved in additions {
+                let display = try Data(contentsOf: approved.displayURL, options: .mappedIfSafe)
+                let thumbnail = try Data(contentsOf: approved.thumbnailURL, options: .mappedIfSafe)
+                guard !display.isEmpty, !thumbnail.isEmpty else { throw DiscoveryError.unavailablePhoto }
+                guard let entity = NSEntityDescription.entity(forEntityName: "TripContextPhoto", in: context) else { throw SharingRepositoryError.missingEntity(name: "TripContextPhoto") }
+                let photo = TripContextPhoto(entity: entity, insertInto: context)
+                context.assign(photo, to: store)
+                photo.id = approved.id; photo.createdAt = .now; photo.trip = trip
+                photo.displayImageData = display; photo.thumbnailData = thumbnail
+                photo.needsDiscoveryShareAttachment = scope == .privateLibrary
+            }
+            if context.hasChanges {
+                trip.updatedAt = .now; library.updatedAt = .now
+                try context.save()
+            }
+            return DiscoveredTripChange(title: trip.title ?? title, createdTrip: existing == nil,
+                                        addedPhotos: additions.count, extendedDates: dates)
+        }
+        if libraryContext.storeScope == .privateLibrary { Task { await retryPendingCaptureShares() } }
+        return result
+    }
+
+    func attachPendingDiscovery(in libraryID: UUID, using attach: ([NSManagedObjectID]) async throws -> Void) async throws {
+        let ids = try await persistenceController.performBackgroundTask { context in
+            let store = try self.persistenceController.persistentStore(for: .privateLibrary)
+            let trips = Trip.fetchRequest()
+            trips.affectedStores = [store]
+            trips.predicate = NSPredicate(format: "library.id == %@ AND needsDiscoveryShareAttachment == YES", libraryID as CVarArg)
+            let photos = TripContextPhoto.fetchRequest()
+            photos.affectedStores = [store]
+            photos.predicate = NSPredicate(format: "trip.library.id == %@ AND needsDiscoveryShareAttachment == YES", libraryID as CVarArg)
+            return try context.fetch(trips).map(\.objectID) + context.fetch(photos).map(\.objectID)
+        }
+        for start in stride(from: 0, to: ids.count, by: 100) {
+            let batch = Array(ids[start..<min(ids.count, start + 100)])
+            try await attach(batch)
+            try await persistenceController.performBackgroundTask { context in
+                for id in batch {
+                    let object = try context.existingObject(with: id)
+                    object.setValue(false, forKey: "needsDiscoveryShareAttachment")
+                }
+                try context.save()
+            }
+        }
     }
 
     func canEditTrip(
@@ -903,8 +1095,7 @@ final class PersistenceBackedAppBackend: @unchecked Sendable, BootstrapRepositor
 
             trip.title = normalizedTitle
             trip.destinationSummary = Self.normalizedOptionalString(input.destinationSummary)
-            trip.startDate = input.startDate
-            trip.endDate = input.endDate
+            trip.setTripDates(start: input.startDate, end: input.endDate)
             trip.updatedAt = now
             library.updatedAt = now
 
@@ -1157,8 +1348,7 @@ final class PersistenceBackedAppBackend: @unchecked Sendable, BootstrapRepositor
 
         var predicates: [NSPredicate] = [
             NSPredicate(format: "library.id == %@", activeLibraryContext.libraryID as CVarArg),
-            NSPredicate(format: "deletedAt == NIL"),
-            NSPredicate(format: "gotItInLatitude != 0 OR gotItInLongitude != 0")
+            NSPredicate(format: "deletedAt == NIL")
         ]
 
         if let tripID = context.tripID {
@@ -1744,6 +1934,8 @@ private extension ICloudStatus {
             "available"
         case .unavailable:
             "unavailable"
+        case .temporarilyUnavailable:
+            "temporarily unavailable"
         }
     }
 }
@@ -1756,5 +1948,19 @@ private extension StoreScope {
         case .sharedLibrary:
             "shared"
         }
+    }
+}
+
+private extension PhotoAsset {
+    func populate(with photo: ImportedPhoto, createdAt now: Date) {
+        id = photo.id
+        createdAt = now
+        displayImageData = photo.displayImageData
+        thumbnailData = photo.thumbnailData
+        pixelWidth = photo.pixelWidth
+        pixelHeight = photo.pixelHeight
+        capturedAt = photo.capturedAt
+        captureLatitude = photo.suggestedLocation.map { NSNumber(value: $0.latitude) }
+        captureLongitude = photo.suggestedLocation.map { NSNumber(value: $0.longitude) }
     }
 }

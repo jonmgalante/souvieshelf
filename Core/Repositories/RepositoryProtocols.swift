@@ -5,10 +5,12 @@ import Foundation
 enum ICloudStatus: Equatable, Sendable {
     case available
     case unavailable
+    case temporarilyUnavailable
 }
 
 enum LaunchContextResolution: Equatable, Sendable {
     case needsPairing
+    case temporarilyUnavailable
     case ready(ActiveLibraryContext)
 }
 
@@ -53,6 +55,7 @@ final class LibraryShareControllerContext: Identifiable {
 }
 
 protocol SharingRepository: Sendable {
+    func retryPendingCaptureShares() async
     func fetchShareSummary(libraryID: UUID, scope: StoreScope) async -> ShareSummary?
     @MainActor
     func prepareShareController(
@@ -82,6 +85,11 @@ protocol SouvenirRepository: Sendable {
 }
 
 protocol TripRepository: Sendable {
+    func reviewDiscoveredTrips(_ inputs: [ApprovedTrip], in library: ActiveLibraryContext) async throws -> [DiscoveredTripChange]
+    @discardableResult
+    func saveDiscoveredTrip(_ input: ApprovedTrip, in library: ActiveLibraryContext,
+                            reviewed: DiscoveredTripChange?) async throws -> DiscoveredTripChange
+
     @discardableResult
     func createTrip(_ input: CreateTripInput) async throws -> UUID
 

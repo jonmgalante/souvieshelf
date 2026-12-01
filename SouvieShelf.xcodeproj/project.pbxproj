@@ -17,7 +17,12 @@
 		000000000000000000000208 /* LaunchScreens.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000108 /* LaunchScreens.swift */; };
 		000000000000000000000209 /* LibraryScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000109 /* LibraryScreen.swift */; };
 		000000000000000000000210 /* MapScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000110 /* MapScreen.swift */; };
+		59A400000000000000000210 /* PhotoPinView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 59A400000000000000000110 /* PhotoPinView.swift */; };
+		59A400000000000000000212 /* SouvenirAtlas.swift in Sources */ = {isa = PBXBuildFile; fileRef = 59A400000000000000000112 /* SouvenirAtlas.swift */; };
+		59A400000000000000000211 /* MapLocations.swift in Sources */ = {isa = PBXBuildFile; fileRef = 59A400000000000000000111 /* MapLocations.swift */; };
 		000000000000000000000211 /* AppTypes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000111 /* AppTypes.swift */; };
+		8A4D35BA0E83862CDAB2D433 /* DiscoveredTripSave.swift in Sources */ = {isa = PBXBuildFile; fileRef = 68208DDF97E9CD47F4BECF42 /* DiscoveredTripSave.swift */; };
+		39B8902133AC9984BF53C599 /* CivilDay.swift in Sources */ = {isa = PBXBuildFile; fileRef = FAF7CC121306CBFD801435AD /* CivilDay.swift */; };
 		000000000000000000000212 /* AppDesign.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000112 /* AppDesign.swift */; };
 		000000000000000000000213 /* AppStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000113 /* AppStoreTests.swift */; };
 		000000000000000000000214 /* XCTest.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 000000000000000000000122 /* XCTest.framework */; };
@@ -26,18 +31,30 @@
 		000000000000000000000218 /* SouvieShelfModel.xcdatamodeld in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000117 /* SouvieShelfModel.xcdatamodeld */; };
 		000000000000000000000219 /* PersistenceRepositoryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000118 /* PersistenceRepositoryTests.swift */; };
 		000000000000000000000220 /* LiveServices.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000123 /* LiveServices.swift */; };
+		8CACA37EE409F4717E362C64 /* PhotoTripLibrary.swift in Sources */ = {isa = PBXBuildFile; fileRef = C4F9D80183C4D938715F8859 /* PhotoTripLibrary.swift */; };
+		774438392828E13CE4F2F316 /* TripDiscoveryIndex.swift in Sources */ = {isa = PBXBuildFile; fileRef = 61B619B763A5A0DD771DB201 /* TripDiscoveryIndex.swift */; };
+		014C26A55BC0C1BE3F14261F /* TripEvidence.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0FD81A5DCAAD87255A8DD9F /* TripEvidence.swift */; };
 		000000000000000000000221 /* AddSouvenirSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000124 /* AddSouvenirSheet.swift */; };
 		000000000000000000000222 /* SouvenirDetailScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000125 /* SouvenirDetailScreen.swift */; };
 		000000000000000000000223 /* TripDetailScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000126 /* TripDetailScreen.swift */; };
+		AAC603606E019DD6EAD097A2 /* TripContextPhotos.swift in Sources */ = {isa = PBXBuildFile; fileRef = CDF5228E85A1BC1EEF680AAD /* TripContextPhotos.swift */; };
+		32B6D24BBF9175FB53746076 /* TripDiscoveryScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 309A508C42ADBA945AC6BCC1 /* TripDiscoveryScreen.swift */; };
+		7FE6388F18C4A932A6C86A46 /* PastTripDiscovery.swift in Sources */ = {isa = PBXBuildFile; fileRef = 582C1F69CC1A73E1D12EC6F1 /* PastTripDiscovery.swift */; };
 		000000000000000000000224 /* SettingsScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000127 /* SettingsScreen.swift */; };
 		000000000000000000000225 /* PartnerShareSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000128 /* PartnerShareSheet.swift */; };
 		000000000000000000000226 /* RecentlyDeletedScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000129 /* RecentlyDeletedScreen.swift */; };
 		000000000000000000000227 /* SettingsScreenTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000130 /* SettingsScreenTests.swift */; };
 		000000000000000000000228 /* LibraryMockupSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000131 /* LibraryMockupSupport.swift */; };
 		000000000000000000000229 /* LibraryScreenTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000132 /* LibraryScreenTests.swift */; };
+		59A400000000000000000229 /* MapGlobeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 59A400000000000000000132 /* MapGlobeTests.swift */; };
+		59C400000000000000000229 /* TripDiscoveryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 59C400000000000000000132 /* TripDiscoveryTests.swift */; };
+		000000000000000000000247 /* OnePhotoCaptureTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000147 /* OnePhotoCaptureTests.swift */; };
 		000000000000000000000230 /* LibraryMockupHomeScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000133 /* LibraryMockupHomeScreen.swift */; };
 		000000000000000000000231 /* LibraryHomeDesignBundle.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000134 /* LibraryHomeDesignBundle.swift */; };
+		000000000000000000000232 /* GalleryViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000135 /* GalleryViews.swift */; };
+		84D7690B3C1543108F136101 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 84D7690B3C1543108F136102 /* PrivacyInfo.xcprivacy */; };
 		12B0888A2F899FB600730767 /* Media.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 12B088892F899FB600730767 /* Media.xcassets */; };
+		B062D2E766A5A8294747C27E /* TripPlaces.sqlite in Resources */ = {isa = PBXBuildFile; fileRef = 4214224C5FC59658591D1693 /* TripPlaces.sqlite */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -61,7 +78,12 @@
 		000000000000000000000108 /* LaunchScreens.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LaunchScreens.swift; sourceTree = "<group>"; };
 		000000000000000000000109 /* LibraryScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryScreen.swift; sourceTree = "<group>"; };
 		000000000000000000000110 /* MapScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MapScreen.swift; sourceTree = "<group>"; };
+		59A400000000000000000110 /* PhotoPinView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotoPinView.swift; sourceTree = "<group>"; };
+		59A400000000000000000112 /* SouvenirAtlas.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SouvenirAtlas.swift; sourceTree = "<group>"; };
+		59A400000000000000000111 /* MapLocations.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MapLocations.swift; sourceTree = "<group>"; };
 		000000000000000000000111 /* AppTypes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppTypes.swift; sourceTree = "<group>"; };
+		68208DDF97E9CD47F4BECF42 /* DiscoveredTripSave.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiscoveredTripSave.swift; sourceTree = "<group>"; };
+		FAF7CC121306CBFD801435AD /* CivilDay.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CivilDay.swift; sourceTree = "<group>"; };
 		000000000000000000000112 /* AppDesign.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDesign.swift; sourceTree = "<group>"; };
 		000000000000000000000113 /* AppStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppStoreTests.swift; sourceTree = "<group>"; };
 		000000000000000000000115 /* PersistenceController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PersistenceController.swift; sourceTree = "<group>"; };
@@ -72,18 +94,31 @@
 		000000000000000000000121 /* SouvieShelfTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = SouvieShelfTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		000000000000000000000122 /* XCTest.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = XCTest.framework; path = Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator.sdk/System/Library/Frameworks/XCTest.framework; sourceTree = DEVELOPER_DIR; };
 		000000000000000000000123 /* LiveServices.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveServices.swift; sourceTree = "<group>"; };
+		C4F9D80183C4D938715F8859 /* PhotoTripLibrary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotoTripLibrary.swift; sourceTree = "<group>"; };
+		61B619B763A5A0DD771DB201 /* TripDiscoveryIndex.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TripDiscoveryIndex.swift; sourceTree = "<group>"; };
+		C0FD81A5DCAAD87255A8DD9F /* TripEvidence.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TripEvidence.swift; sourceTree = "<group>"; };
 		000000000000000000000124 /* AddSouvenirSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AddSouvenirSheet.swift; sourceTree = "<group>"; };
 		000000000000000000000125 /* SouvenirDetailScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SouvenirDetailScreen.swift; sourceTree = "<group>"; };
 		000000000000000000000126 /* TripDetailScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TripDetailScreen.swift; sourceTree = "<group>"; };
+		CDF5228E85A1BC1EEF680AAD /* TripContextPhotos.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TripContextPhotos.swift; sourceTree = "<group>"; };
+		309A508C42ADBA945AC6BCC1 /* TripDiscoveryScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TripDiscoveryScreen.swift; sourceTree = "<group>"; };
+		582C1F69CC1A73E1D12EC6F1 /* PastTripDiscovery.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PastTripDiscovery.swift; sourceTree = "<group>"; };
 		000000000000000000000127 /* SettingsScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsScreen.swift; sourceTree = "<group>"; };
 		000000000000000000000128 /* PartnerShareSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PartnerShareSheet.swift; sourceTree = "<group>"; };
 		000000000000000000000129 /* RecentlyDeletedScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecentlyDeletedScreen.swift; sourceTree = "<group>"; };
 		000000000000000000000130 /* SettingsScreenTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsScreenTests.swift; sourceTree = "<group>"; };
 		000000000000000000000131 /* LibraryMockupSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryMockupSupport.swift; sourceTree = "<group>"; };
 		000000000000000000000132 /* LibraryScreenTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryScreenTests.swift; sourceTree = "<group>"; };
+		59A400000000000000000132 /* MapGlobeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MapGlobeTests.swift; sourceTree = "<group>"; };
+		59C400000000000000000132 /* TripDiscoveryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TripDiscoveryTests.swift; sourceTree = "<group>"; };
+		000000000000000000000147 /* OnePhotoCaptureTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnePhotoCaptureTests.swift; sourceTree = "<group>"; };
 		000000000000000000000133 /* LibraryMockupHomeScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryMockupHomeScreen.swift; sourceTree = "<group>"; };
 		000000000000000000000134 /* LibraryHomeDesignBundle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryHomeDesignBundle.swift; sourceTree = "<group>"; };
+		000000000000000000000135 /* GalleryViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GalleryViews.swift; sourceTree = "<group>"; };
+		84D7690B3C1543108F136102 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		12B088892F899FB600730767 /* Media.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Media.xcassets; sourceTree = "<group>"; };
+		6BC9619CE0B54897B5192593 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		4214224C5FC59658591D1693 /* TripPlaces.sqlite */ = {isa = PBXFileReference; lastKnownFileType = file; path = TripPlaces.sqlite; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -142,6 +177,9 @@
 				000000000000000000000102 /* AppState.swift */,
 				000000000000000000000103 /* AppShell.swift */,
 				12B088892F899FB600730767 /* Media.xcassets */,
+				84D7690B3C1543108F136102 /* PrivacyInfo.xcprivacy */,
+				6BC9619CE0B54897B5192593 /* Info.plist */,
+				4214224C5FC59658591D1693 /* TripPlaces.sqlite */,
 			);
 			path = App;
 			sourceTree = "<group>";
@@ -186,6 +224,9 @@
 			children = (
 				000000000000000000000113 /* AppStoreTests.swift */,
 				000000000000000000000132 /* LibraryScreenTests.swift */,
+				59A400000000000000000132 /* MapGlobeTests.swift */,
+				59C400000000000000000132 /* TripDiscoveryTests.swift */,
+				000000000000000000000147 /* OnePhotoCaptureTests.swift */,
 				000000000000000000000118 /* PersistenceRepositoryTests.swift */,
 				000000000000000000000130 /* SettingsScreenTests.swift */,
 			);
@@ -214,6 +255,9 @@
 			children = (
 				000000000000000000000106 /* ServiceProtocols.swift */,
 				000000000000000000000123 /* LiveServices.swift */,
+				C4F9D80183C4D938715F8859 /* PhotoTripLibrary.swift */,
+				61B619B763A5A0DD771DB201 /* TripDiscoveryIndex.swift */,
+				C0FD81A5DCAAD87255A8DD9F /* TripEvidence.swift */,
 			);
 			path = Services;
 			sourceTree = "<group>";
@@ -239,6 +283,7 @@
 			children = (
 				000000000000000000000109 /* LibraryScreen.swift */,
 				000000000000000000000134 /* LibraryHomeDesignBundle.swift */,
+				000000000000000000000135 /* GalleryViews.swift */,
 				000000000000000000000131 /* LibraryMockupSupport.swift */,
 				000000000000000000000133 /* LibraryMockupHomeScreen.swift */,
 			);
@@ -249,6 +294,9 @@
 			isa = PBXGroup;
 			children = (
 				000000000000000000000110 /* MapScreen.swift */,
+				59A400000000000000000110 /* PhotoPinView.swift */,
+				59A400000000000000000112 /* SouvenirAtlas.swift */,
+				59A400000000000000000111 /* MapLocations.swift */,
 			);
 			path = Map;
 			sourceTree = "<group>";
@@ -257,6 +305,8 @@
 			isa = PBXGroup;
 			children = (
 				000000000000000000000111 /* AppTypes.swift */,
+				68208DDF97E9CD47F4BECF42 /* DiscoveredTripSave.swift */,
+				FAF7CC121306CBFD801435AD /* CivilDay.swift */,
 			);
 			path = Models;
 			sourceTree = "<group>";
@@ -291,6 +341,9 @@
 			isa = PBXGroup;
 			children = (
 				000000000000000000000126 /* TripDetailScreen.swift */,
+				CDF5228E85A1BC1EEF680AAD /* TripContextPhotos.swift */,
+				309A508C42ADBA945AC6BCC1 /* TripDiscoveryScreen.swift */,
+				582C1F69CC1A73E1D12EC6F1 /* PastTripDiscovery.swift */,
 			);
 			path = Trip;
 			sourceTree = "<group>";
@@ -319,6 +372,7 @@
 			isa = PBXNativeTarget;
 			buildConfigurationList = 000000000000000000000502 /* Build configuration list for PBXNativeTarget "SouvieShelf" */;
 			buildPhases = (
+				B3097AC06DFC4E17BA769840 /* Check device signing configuration */,
 				000000000000000000000301 /* Sources */,
 				000000000000000000000302 /* Frameworks */,
 				000000000000000000000303 /* Resources */,
@@ -360,6 +414,11 @@
 				TargetAttributes = {
 					000000000000000000000401 = {
 						CreatedOnToolsVersion = 26.1.1;
+						SystemCapabilities = {
+							com.apple.BackgroundModes = { enabled = 1; };
+							com.apple.Push = { enabled = 1; };
+							com.apple.iCloud = { enabled = 1; };
+						};
 					};
 					000000000000000000000402 = {
 						CreatedOnToolsVersion = 26.1.1;
@@ -392,10 +451,27 @@
 			buildActionMask = 2147483647;
 			files = (
 				12B0888A2F899FB600730767 /* Media.xcassets in Resources */,
+				84D7690B3C1543108F136101 /* PrivacyInfo.xcprivacy in Resources */,
+				B062D2E766A5A8294747C27E /* TripPlaces.sqlite in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXResourcesBuildPhase section */
+
+/* Begin PBXShellScriptBuildPhase section */
+		B3097AC06DFC4E17BA769840 /* Check device signing configuration */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = ();
+			inputPaths = ();
+			name = "Check device signing configuration";
+			outputPaths = ();
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "if [ \"$PLATFORM_NAME\" = iphoneos ] && [ \"$CODE_SIGNING_ALLOWED\" = YES ] && [ -z \"$SOUVIESHELF_CLOUDKIT_CONTAINER\" ]; then\n    echo 'error: Set SOUVIESHELF_CLOUDKIT_CONTAINER to the CloudKit container associated with this App ID before signing.'\n    exit 1\nfi\n";
+		};
+/* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
 		000000000000000000000301 /* Sources */ = {
@@ -412,18 +488,30 @@
 				000000000000000000000208 /* LaunchScreens.swift in Sources */,
 				000000000000000000000209 /* LibraryScreen.swift in Sources */,
 				000000000000000000000231 /* LibraryHomeDesignBundle.swift in Sources */,
+				000000000000000000000232 /* GalleryViews.swift in Sources */,
 				000000000000000000000228 /* LibraryMockupSupport.swift in Sources */,
 				000000000000000000000230 /* LibraryMockupHomeScreen.swift in Sources */,
 				000000000000000000000210 /* MapScreen.swift in Sources */,
+				59A400000000000000000210 /* PhotoPinView.swift in Sources */,
+				59A400000000000000000212 /* SouvenirAtlas.swift in Sources */,
+				59A400000000000000000211 /* MapLocations.swift in Sources */,
 				000000000000000000000211 /* AppTypes.swift in Sources */,
+				8A4D35BA0E83862CDAB2D433 /* DiscoveredTripSave.swift in Sources */,
+				39B8902133AC9984BF53C599 /* CivilDay.swift in Sources */,
 				000000000000000000000212 /* AppDesign.swift in Sources */,
 				000000000000000000000216 /* PersistenceController.swift in Sources */,
 				000000000000000000000217 /* PersistenceRepositories.swift in Sources */,
 				000000000000000000000218 /* SouvieShelfModel.xcdatamodeld in Sources */,
 				000000000000000000000220 /* LiveServices.swift in Sources */,
+				8CACA37EE409F4717E362C64 /* PhotoTripLibrary.swift in Sources */,
+				774438392828E13CE4F2F316 /* TripDiscoveryIndex.swift in Sources */,
+				014C26A55BC0C1BE3F14261F /* TripEvidence.swift in Sources */,
 				000000000000000000000221 /* AddSouvenirSheet.swift in Sources */,
 				000000000000000000000222 /* SouvenirDetailScreen.swift in Sources */,
 				000000000000000000000223 /* TripDetailScreen.swift in Sources */,
+				AAC603606E019DD6EAD097A2 /* TripContextPhotos.swift in Sources */,
+				32B6D24BBF9175FB53746076 /* TripDiscoveryScreen.swift in Sources */,
+				7FE6388F18C4A932A6C86A46 /* PastTripDiscovery.swift in Sources */,
 				000000000000000000000224 /* SettingsScreen.swift in Sources */,
 				000000000000000000000225 /* PartnerShareSheet.swift in Sources */,
 				000000000000000000000226 /* RecentlyDeletedScreen.swift in Sources */,
@@ -436,6 +524,9 @@
 			files = (
 				000000000000000000000213 /* AppStoreTests.swift in Sources */,
 				000000000000000000000229 /* LibraryScreenTests.swift in Sources */,
+				59A400000000000000000229 /* MapGlobeTests.swift in Sources */,
+				59C400000000000000000229 /* TripDiscoveryTests.swift in Sources */,
+				000000000000000000000247 /* OnePhotoCaptureTests.swift in Sources */,
 				000000000000000000000219 /* PersistenceRepositoryTests.swift in Sources */,
 				000000000000000000000227 /* SettingsScreenTests.swift in Sources */,
 			);
@@ -495,65 +586,73 @@
 		000000000000000000000603 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = NO;
 				CODE_SIGN_ENTITLEMENTS = SouvieShelf.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 4;
+				DEVELOPMENT_TEAM = 8GXZW5Y4V4;
 				DEFINES_MODULE = YES;
 				ENABLE_TESTABILITY = YES;
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_KEY_CKSharingSupported = YES;
+				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Find trips using the dates and places of photos you allow. You choose which trip details and photos to share in Our Library.";
+				INFOPLIST_FILE = App/Info.plist;
 				INFOPLIST_KEY_NSCameraUsageDescription = "SouvieShelf uses the camera so you can add a new souvenir photo.";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "SouvieShelf uses your location to suggest where you got a souvenir.";
-				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "SouvieShelf uses your photo library so you can import souvenir photos.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.example.SouvieShelf;
+				MARKETING_VERSION = 1.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.souvieshelf.app;
+				SOUVIESHELF_CLOUDKIT_CONTAINER = iCloud.com.souvieshelf.app;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = 1;
+				TARGETED_DEVICE_FAMILY = "1,2";
 			};
 			name = Debug;
 		};
 		000000000000000000000604 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = NO;
 				CODE_SIGN_ENTITLEMENTS = SouvieShelf.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 4;
+				DEVELOPMENT_TEAM = 8GXZW5Y4V4;
 				DEFINES_MODULE = YES;
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_KEY_CKSharingSupported = YES;
+				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Find trips using the dates and places of photos you allow. You choose which trip details and photos to share in Our Library.";
+				INFOPLIST_FILE = App/Info.plist;
 				INFOPLIST_KEY_NSCameraUsageDescription = "SouvieShelf uses the camera so you can add a new souvenir photo.";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "SouvieShelf uses your location to suggest where you got a souvenir.";
-				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "SouvieShelf uses your photo library so you can import souvenir photos.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.example.SouvieShelf;
+				MARKETING_VERSION = 1.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.souvieshelf.app;
+				SOUVIESHELF_CLOUDKIT_CONTAINER = iCloud.com.souvieshelf.app;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = 1;
+				TARGETED_DEVICE_FAMILY = "1,2";
 			};
 			name = Release;
 		};
@@ -569,12 +668,12 @@
 					"@executable_path/Frameworks",
 					"@loader_path/Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.example.SouvieShelfTests;
+				PRODUCT_BUNDLE_IDENTIFIER = com.souvieshelf.app.tests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = 1;
+				TARGETED_DEVICE_FAMILY = "1,2";
 				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/SouvieShelf.app/SouvieShelf";
 			};
 			name = Debug;
@@ -591,12 +690,12 @@
 					"@executable_path/Frameworks",
 					"@loader_path/Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.example.SouvieShelfTests;
+				PRODUCT_BUNDLE_IDENTIFIER = com.souvieshelf.app.tests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = 1;
+				TARGETED_DEVICE_FAMILY = "1,2";
 				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/SouvieShelf.app/SouvieShelf";
 			};
 			name = Release;

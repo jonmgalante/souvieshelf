@@ -1,5 +1,6 @@
 import CloudKit
 import CoreData
+import Network
 import OSLog
 import SwiftUI
 import UIKit
@@ -58,6 +59,12 @@ final class SouvieShelfAppDelegate: NSObject, UIApplicationDelegate {
 }
 
 final class SouvieShelfSceneDelegate: NSObject, UIWindowSceneDelegate {
+    func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options connectionOptions: UIScene.ConnectionOptions) {
+        if let metadata = connectionOptions.cloudKitShareMetadata {
+            IncomingCloudKitShareCoordinator.shared.enqueue(metadata)
+        }
+    }
+
     func windowScene(
         _ windowScene: UIWindowScene,
         userDidAcceptCloudKitShareWith cloudKitShareMetadata: CKShare.Metadata
@@ -72,6 +79,7 @@ final class SouvieShelfSceneDelegate: NSObject, UIWindowSceneDelegate {
 struct SouvieShelfApp: App {
     @UIApplicationDelegateAdaptor(SouvieShelfAppDelegate.self) private var appDelegate
     @StateObject private var environment = AppEnvironment.live()
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some Scene {
         WindowGroup {
@@ -82,6 +90,12 @@ struct SouvieShelfApp: App {
                     environment.dependencies.persistenceController.viewContext
                 )
                 .tint(AppTheme.accentPrimary)
+                .task(id: scenePhase) {
+                    guard scenePhase == .active else { return }
+                    for await path in NWPathMonitor() where path.status == .satisfied {
+                        await environment.dependencies.sharingRepository.retryPendingCaptureShares()
+                    }
+                }
         }
     }
 }

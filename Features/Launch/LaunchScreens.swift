@@ -1,6 +1,8 @@
+import CoreData
 import SwiftUI
 
 struct LaunchGateScreen: View {
+    @Environment(\.managedObjectContext) private var context
     @ObservedObject var store: AppStore
 
     var body: some View {
@@ -10,14 +12,27 @@ struct LaunchGateScreen: View {
                 VStack(spacing: AppSpacing.large) {
                     StateMessageView(
                         icon: "sparkles",
-                        title: "Starting SouvieShelf",
-                        message: "Checking for your library."
+                        title: store.joinInformation == nil ? "Starting SouvieShelf" : "Joining Our Library",
+                        message: store.joinInformation ?? "Checking for your library."
                     )
 
                     ProgressView()
                 }
                 .padding(AppSpacing.large)
-            case .iCloudUnavailable:
+            case .waitingForSharedLibrary:
+                VStack(spacing: AppSpacing.medium) {
+                    ProgressView()
+                    Text("Joining Our Library").font(.title2.bold())
+                    Text("Your invitation was accepted. Waiting for iCloud to bring your shared shelf to this iPhone.")
+                        .multilineTextAlignment(.center)
+                    Button("Check again") { Task { await store.retryLaunch() } }
+                }
+                .padding(AppSpacing.large)
+                .onReceive(NotificationCenter.default.publisher(for: .NSPersistentStoreRemoteChange,
+                                                               object: context.persistentStoreCoordinator)) { _ in
+                    Task { await store.refreshWaitingLibrary() }
+                }
+            case .iCloudUnavailable, .iCloudTemporarilyUnavailable:
                 ICloudRequiredScreen(store: store)
             case .pairing:
                 PairingChoiceScreen(store: store)
@@ -39,8 +54,10 @@ struct ICloudRequiredScreen: View {
         VStack(spacing: AppSpacing.large) {
             StateMessageView(
                 icon: "icloud.slash.fill",
-                title: "iCloud Is Required",
-                message: "SouvieShelf uses your Apple account to create and join Our Library. Sign in to iCloud on this device, then retry."
+                title: store.phase == .iCloudTemporarilyUnavailable ? "Waiting for iCloud" : "iCloud Is Required",
+                message: store.phase == .iCloudTemporarilyUnavailable
+                    ? "iCloud couldn’t check your account. Reconnect and retry to open Our Library."
+                    : "SouvieShelf uses your Apple account to create and join Our Library. Sign in to iCloud on this device, then retry."
             )
 
             Button("Retry") {

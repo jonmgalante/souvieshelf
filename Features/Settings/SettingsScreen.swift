@@ -131,12 +131,14 @@ struct SettingsScreen: View {
                     message: "SouvieShelf can sync and share your library with your Apple account on this iPhone."
                 )
                 .appGroupedRowChrome()
-            case .unavailable:
+            case .unavailable, .temporarilyUnavailable:
                 SettingsStatusRow(
                     symbolName: "icloud.slash.fill",
                     tintColor: .red,
                     title: "iCloud unavailable",
-                    message: "Sign in to iCloud in Settings on this iPhone, then retry."
+                    message: iCloudStatus == .temporarilyUnavailable
+                        ? "Your saved shelf is available on this device. Check your connection and retry."
+                        : "Sign in to iCloud in Settings on this device, then retry."
                 )
                 .appGroupedRowChrome()
 
